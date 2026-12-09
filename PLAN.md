@@ -45,9 +45,20 @@ Goal: a public, open-source app inspired by the author's private heatmap
 - macOS + Python 3.10 in CI: GitHub had no free Mac runner (infrastructure error); macOS + 3.13 passes.
 - Strava revoke endpoint (`/oauth/revoke`): written from Strava's docs, not tried with a real account.
 
+## Before publishing: guided setup for non-technical friends (decided 2026-12-09)
+The app must guide people itself, interactively, free, simple and professional-looking; not a document.
+1. Python missing: double-clicking setup (Windows `setup.bat`, Mac a `.command` file) detects it,
+   explains in one sentence, and offers to install it for them (Windows: `winget`, user scope, free;
+   Mac: python.org installer), then continues the setup by itself.
+2. Strava step as a wizard in the welcome page: one small step per screen, an illustration of
+   Strava's API page with where to click, a copy button for each value to type
+   (name, website, callback domain `localhost`), checks the pasted Client ID / Secret format,
+   tests the keys right away and explains any error in plain words.
+3. Then the author tests the GitHub-style ZIP himself (in his heatmap-test folder), we fix what he finds, then publish.
+
 ## Publishing steps (when the author says go)
-1. Create an empty **public** repo `heatmap` on GitHub (no README, no license: they're here already).
-2. `git remote add origin https://github.com/cel-ian/heatmap.git` then `git push -u origin main`.
+1. Settings > General > Danger zone > Change visibility > Public (same repo: history checked clean 2026-12-09).
+2. The author clicks; Claude guides.
 3. Settings > Pages: Deploy from a branch, `main`, folder `/docs`. Demo: https://cel-ian.github.io/heatmap/
 4. Settings > Code security: turn on Dependabot alerts, secret scanning + push protection,
    private vulnerability reporting.
