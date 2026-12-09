@@ -23,7 +23,7 @@ jobs:
         shell: bash
         run: |
           mkdir -p samples
-          for f in 20200813_run_garmin_fenix_6.fit 20210218_zwift_bike_race.fit; do
+          for f in 20200813_run_garmin_fenix_6.fit 20210218_zwift_bike_race.fit 20191117_tri_garmin_fenix_3_hr.fit; do
             curl -sSfL -o samples/$f https://raw.githubusercontent.com/msimms/TestFilesForFitnessApps/master/fit/$f
           done
       - run: python -m unittest discover -s tests -v

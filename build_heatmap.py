@@ -67,13 +67,13 @@ def read_xml_track(raw):
     return pts, when, name, sport
 
 
-def local_time(text):
+def local_time(text, utc=False):
     """GPX/TCX time (UTC, e.g. 2018-11-08T12:03:05Z) -> local clock time on this computer, without time zone.
     Uses this computer's time zone (with summer time): right for activities at home, close enough abroad."""
     from datetime import timezone
     t = datetime.fromisoformat(text.strip().replace("Z", "+00:00"))
     if t.tzinfo is None: t = t.replace(tzinfo=timezone.utc)      # GPX times are UTC by definition
-    return t.astimezone().replace(tzinfo=None)
+    return (t.astimezone(timezone.utc) if utc else t.astimezone()).replace(tzinfo=None)
 
 
 def read_fit(path):

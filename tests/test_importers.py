@@ -98,7 +98,7 @@ class Garmin(Sandbox):
             z.writestr("__MACOSX/DI_CONNECT/._user_0_summarizedActivities.json", b"\x00junk")
             z.writestr("DI_CONNECT/DI-Connect-Fitness/user_0_summarizedActivities.json", json.dumps(summary))
         json.dump({"sports": ["Run", "Ride", "Hike", "Swim", "Ski"]}, open(os.path.join(self.dir, "config.json"), "w"))
-        utc = lambda t: datetime.fromisoformat(t.replace("Z", "")[:19])   # read GPX times as if this computer were on UTC
+        utc = lambda t, utc=False: datetime.fromisoformat(t.replace("Z", "")[:19])   # read GPX times as if this computer were on UTC
         with mock.patch.object(b, "local_time", utc):
             garmin.main()
         meta = list(self.result("import-garmin.json")["meta"].values())
@@ -117,6 +117,11 @@ class Garmin(Sandbox):
         self.assertEqual(round(r["secs"]), 1711)
         self.assertEqual(r["start"].strftime("%Y-%m-%d %H:%M"), "2020-08-13 18:04")   # local time (UTC-4)
         self.assertGreater(len(r["pts"]), 100)
+        tri = os.path.join(d, "20191117_tri_garmin_fenix_3_hr.fit")
+        if os.path.exists(tri):     # triathlon: one activity per leg, each with its own part of the GPS track
+            legs = garmin.read_fit(open(tri, "rb").read())["legs"]
+            self.assertEqual([x["sport"] for x in legs], ["swimming", "cycling", "running"])
+            self.assertAlmostEqual(b.km(legs[1]["pts"]), legs[1]["km"], delta=0.3)
         zwift = os.path.join(d, "20210218_zwift_bike_race.fit")
         if os.path.exists(zwift):   # virtual ride: no map track, and the real date (Zwift leaves local time empty)
             r = garmin.read_fit(open(zwift, "rb").read())

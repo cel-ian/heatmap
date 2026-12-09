@@ -85,6 +85,8 @@ Your `heatmap.html` contains all your GPS tracks, so it shows where you live and
 
 ## Strava
 
+The map shows the official "Compatible with Strava" logo, as Strava's API rules require. That logo is
+Strava's trademark: it is **not** covered by this project's MIT license, and must stay unchanged.
 This project uses the Strava API and is not made or endorsed by Strava. Strava's
 [API agreement](https://www.strava.com/legal/api) allows this kind of personal use with your own API app:
 your data is only shown to you. Anything multi-user (hosting it for other people) needs Strava's approval.

@@ -33,35 +33,49 @@ def files():
 def read_fit(data):
     """GPS points + summary of one .fit activity file. Needs fitdecode."""
     import fitdecode
-    pts, info, offset, first_time = [], {}, None, None
+    recs, sessions, offset, first_time = [], [], None, None   # recs: (UTC time, lat, lng)
     k = 180 / 2 ** 31
     with fitdecode.FitReader(io.BytesIO(data)) as fr:
         for fm in fr:
             if not isinstance(fm, fitdecode.FitDataMessage): continue
             val = lambda f: fm.get_value(f) if fm.has_field(f) else None
             if fm.name == "file_id" and val("type") not in (None, "activity", 4):
-                return None                              # settings, workouts, courses...: not an activity
+                return None                              # settings, sleep, wellness, courses...: not an activity
             if fm.name == "record":
-                if first_time is None and isinstance(val("timestamp"), datetime): first_time = val("timestamp")
+                ts = val("timestamp")
+                if first_time is None and isinstance(ts, datetime): first_time = ts
                 if val("position_lat") is not None and val("position_long") is not None:
-                    pts.append((val("position_lat") * k, val("position_long") * k))
-            elif fm.name == "session" and "start" not in info:
-                info = {"sport": str(val("sport") or ""), "start": val("start_time"), "km": (val("total_distance") or 0) / 1000,
-                        "secs": val("total_timer_time") or 0, "elev": val("total_ascent") or 0, "hr": val("avg_heart_rate"),
-                        "virtual": "virtual" in str(val("sub_sport") or "") or "indoor" in str(val("sub_sport") or "")}
+                    recs.append((ts, val("position_lat") * k, val("position_long") * k))
+            elif fm.name == "session":
+                sessions.append({"sport": str(val("sport") or ""), "start": val("start_time"),
+                                 "km": (val("total_distance") or 0) / 1000, "secs": val("total_timer_time") or 0,
+                                 "elapsed": val("total_elapsed_time") or val("total_timer_time") or 0,
+                                 "elev": val("total_ascent") or 0, "hr": val("avg_heart_rate"),
+                                 "virtual": "virtual" in str(val("sub_sport") or "") or "indoor" in str(val("sub_sport") or "")})
             elif fm.name == "activity" and val("local_timestamp") and val("timestamp"):
                 lt, ts = val("local_timestamp"), val("timestamp")    # local time - UTC = time zone offset
                 lt = lt if isinstance(lt, datetime) else datetime(1989, 12, 31) + timedelta(seconds=lt)
                 off = lt.replace(tzinfo=None) - ts.replace(tzinfo=None)
                 if abs(off) <= timedelta(hours=14): offset = off   # some apps leave local time empty (1989)
-    if not info: return None
-    start = info.get("start")
-    if not isinstance(start, datetime) or start.year < 2000: start = first_time   # some apps (Zwift) leave it empty
-    if not isinstance(start, datetime): return None
-    info["start"] = start.replace(tzinfo=None) + (offset or timedelta(0))
-    # virtual rides/runs (Zwift, MyWhoosh...) have made-up coordinates in a game world: no map track
-    info["pts"] = [] if info.pop("virtual") else pts
-    return info
+    # multisport files (triathlon, swimrun...): one activity per leg, transitions left out
+    legs = [x for x in sessions if x["sport"] != "transition"]
+    if not legs: return None
+    for leg in legs:
+        start = leg.get("start")
+        if not isinstance(start, datetime) or start.year < 2000:
+            start = first_time if len(legs) == 1 else None        # some apps (Zwift) leave it empty
+        if not isinstance(start, datetime): leg["utc"] = None; continue
+        leg["utc"] = start.replace(tzinfo=None)                    # FIT times are UTC
+        leg["start"] = leg["utc"] + (offset or timedelta(0))
+        end = leg["utc"] + timedelta(seconds=leg.pop("elapsed") or 0)
+        mine = [(la, lo) for t, la, lo in recs if len(legs) == 1 or
+                (isinstance(t, datetime) and leg["utc"] <= t.replace(tzinfo=None) <= end)]
+        # virtual rides/runs (Zwift, MyWhoosh...) have made-up coordinates in a game world: no map track
+        leg["pts"] = [] if leg.pop("virtual") else mine
+    legs = [x for x in legs if x["utc"]]
+    if not legs: return None
+    first = dict(legs[0], legs=legs)
+    return first
 
 
 def main():
@@ -71,9 +85,17 @@ def main():
     try: import fitdecode  # noqa: F401
     except ImportError: fitdecode = None; print("Note: `pip install fitdecode` to read .fit files (most Garmin activities).")
     spans, out, skipped, n, summaries, no_fit = c.strava_spans(), {"meta": {}, "tracks": {}}, 0, 0, [], 0
-    done = []   # spans imported from files, so the summaries don't add them twice
+    done = []   # spans imported from files (UTC), so the same activity is never added twice
     seen = set()   # Garmin exports can hold the same file twice
-    for name, data in files():
+    later = []     # GPX/TCX after the FIT files: a .fit knows the watch's time zone, so it wins
+
+    def all_files():
+        for name, data in files():
+            if name.lower().endswith((".gpx", ".tcx", ".gpx.gz", ".tcx.gz")): later.append((name, data))
+            else: yield name, data
+        yield from later
+
+    for name, data in all_files():
         low = name.lower()
         h = hash(data)
         if h in seen: continue
@@ -88,7 +110,9 @@ def main():
                 times = re.findall(rb"<(?:\w+:)?(?:time|Time|Id)>(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:?\d\d)?)", raw)
                 if not times: continue
                 t0, t1 = (c.b.local_time(t.decode()) for t in (times[0], times[-1]))   # UTC in the file -> local time
-                info = {"sport": sport or "", "start": t0, "km": 0, "secs": (t1 - t0).total_seconds(), "pts": pts, "name": title}
+                utc = c.b.local_time(times[0].decode(), utc=True)
+                info = {"sport": sport or "", "start": t0, "utc": utc, "km": 0, "secs": (t1 - t0).total_seconds(),
+                        "pts": pts, "name": title}
             elif low.endswith("summarizedactivities.json"):
                 summaries.append(json.loads(data)); continue
             else:
@@ -96,14 +120,16 @@ def main():
         except Exception as e:
             print(f"Skipped {os.path.basename(name)} ({e.__class__.__name__})"); continue
         if not info: continue
-        info["sport"] = info["sport"] or c.guess_sport(info["pts"], info["secs"])
-        if not info["sport"]: continue
-        if c.overlaps(info["start"], info["secs"], spans): skipped += 1; continue
-        n += 1
-        sport = info["sport"].replace("_", " ").title().replace(" ", "")
-        c.add(out, f"garmin-{info['start']:%Y%m%d%H%M%S}-{n}", info.get("name") or f"{sport} · Garmin", sport,
-              info["start"], info["km"], info["secs"], info["pts"], info.get("elev"), info.get("hr"), "garmin")
-        done.append((info["start"], info["start"] + timedelta(seconds=info["secs"] or 1)))
+        for info in info.get("legs") or [info]:
+            info["sport"] = info["sport"] or c.guess_sport(info["pts"], info["secs"])
+            if not info["sport"]: continue
+            if c.overlaps(info["start"], info["secs"], spans): skipped += 1; continue
+            if c.overlaps(info["utc"], info["secs"], done): continue       # same activity as a .fit (or another file)
+            n += 1
+            sport = info["sport"].replace("_", " ").title().replace(" ", "")
+            c.add(out, f"garmin-{info['start']:%Y%m%d%H%M%S}-{n}", info.get("name") or f"{sport} · Garmin", sport,
+                  info["start"], info["km"], info["secs"], info["pts"], info.get("elev"), info.get("hr"), "garmin")
+            done.append((info["utc"], info["utc"] + timedelta(seconds=info["secs"] or 1)))
     # activities without a file (e.g. treadmill, manual entries): Garmin's summary list, no GPS
     for block in summaries:
         for a in (x for part in (block if isinstance(block, list) else [block])
@@ -116,7 +142,8 @@ def main():
             start = datetime(1970, 1, 1) + timedelta(milliseconds=float(a["startTimeLocal"]))
             secs = (a.get("duration") or 0) / 1000
             if c.overlaps(start, secs, spans): skipped += 1; continue
-            if c.overlaps(start, secs, done): continue
+            gmt = datetime(1970, 1, 1) + timedelta(milliseconds=float(a.get("startTimeGmt") or a["startTimeLocal"]))
+            if c.overlaps(gmt, secs, done): continue          # already imported from its file
             n += 1
             sport = typ.replace("_", " ").title().replace(" ", "")
             c.add(out, f"garmin-{start:%Y%m%d%H%M%S}-{n}", a.get("name") or f"{sport} · Garmin", sport, start,
