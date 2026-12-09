@@ -14,8 +14,12 @@ Goal: a public, open-source app inspired by the author's private heatmap
   included by default, hourly updates). Unticked sports are never downloaded.
 - License: MIT.
 - Private GitHub repo cel-ian/heatmap (created 2026-12-09) so CI can test Mac/Linux. Stays private until the author says so.
-- Commit email for this repo: GitHub noreply (repo-only setting). Before pushing, swap in the exact
-  `ID+username@users.noreply.github.com` from github.com/settings/emails.
+- Commit email for this repo: GitHub noreply (repo-only setting).
+- Author: Célian Abid (named in LICENSE and README, for the portfolio).
+- Audience: anyone, friends first; must not feel technical. v1 needs Python; v2 = ready-to-run app (Heatmap.exe, Mac app) built by CI.
+- Strava: each user creates their own API app, with a guided step (no shared key).
+- After publishing: issues and pull requests open; no promise of support.
+- App logo: crossing routes (chosen 2026-12-09).
 
 ## Status (2026-12-09)
 - [x] Data-free copy, English UI, name "heatmap", MIT license
@@ -30,10 +34,15 @@ Goal: a public, open-source app inspired by the author's private heatmap
 - [x] Garmin re-tested on 16 real files (FIT/TCX/GPX, 9 devices incl. Zwift, Coros, Wahoo, Apple Watch TCX);
       fixed: virtual rides, empty local time, "Biking", files without a sport, imported sport lost without Strava
 - [x] gitleaks: no secrets in code or history; also runs in CI
+- [x] Garmin multisport FIT (triathlon) split into legs; same activity as .fit and .tcx counted once
+- [x] Official "Compatible with Strava" logo on the map (Strava's trademark, not MIT)
+- [x] Install walk-through from the GitHub-style ZIP; fixed: exports dropped late were not on the map
+- [x] CI (2026-12-09): Ubuntu, Windows and macOS (3.13) pass
 
 ## Not verified yet
-- A real full Garmin bulk export and a recent (iOS 17+) Apple export: only samples and documented formats.
-- Real launchd/cron runs: they happen in CI after the first push.
+- A real full Garmin bulk export: tested on a full-layout export built from 22 real public watch files;
+  only summarizedActivities.json is synthetic (format from community parsers). Recent (iOS 17+) Apple export not seen.
+- macOS + Python 3.10 in CI: GitHub had no free Mac runner (infrastructure error); macOS + 3.13 passes.
 - Strava revoke endpoint (`/oauth/revoke`): written from Strava's docs, not tried with a real account.
 
 ## Publishing steps (when the author says go)
@@ -45,4 +54,4 @@ Goal: a public, open-source app inspired by the author's private heatmap
 5. Settings > Rules: protect `main` against force-push and deletion.
 6. About box: description, topics (heatmap, strava, garmin, running, cycling, leaflet, python), demo link.
 7. Check the Actions tab: the tests must be green on Windows, macOS and Linux.
-8. Optional: official "Compatible with Strava" logo (Strava brand guidelines) instead of the text mark.
+8. Close Dependabot PRs #1 and #2 (already done by hand: actions v7).
