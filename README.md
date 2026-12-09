@@ -113,4 +113,6 @@ the real hourly job on each system, and importing a real Garmin watch file.
 
 ## License
 
+Made by [Célian Abid](https://github.com/cel-ian).
+
 MIT, see [LICENSE](LICENSE). Leaflet is BSD-2. Map tiles by Esri.
