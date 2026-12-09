@@ -49,7 +49,16 @@ Goal: a public, open-source app inspired by the author's private heatmap
 - Strava revoke endpoint (`/oauth/revoke`): written from Strava's docs, not tried with a real account.
 - Guided setup: the real Python install (winget, python.org) was not run; `setup.command` never ran on a real Mac
   (only `bash -n`, also in CI). Key check with *correct* keys: assumed (wrong ID / wrong secret replies seen live).
-- Strava's developer page now says "A Strava subscription is required" to create an API app: check with a free account.
+
+## Strava API changes found on 2026-12-10 (official FAQ + changelog)
+- Since June 2026 a **paid Strava subscription is required** to create or keep an API app (Standard tier, no extra fee).
+  The people who only click Authorize on someone's app don't need one (Strava developer support on the forum; the
+  API Policy wording leaves room for doubt). So "each user creates their own free key" no longer works for non-subscribers.
+- An app starts at 1 athlete; its owner can raise it to 10 in the API settings without review (friends and family).
+- New API address `https://api-v3.strava.com` from 2027-01-04; the old one keeps working, no end date. Not live yet
+  (does not resolve on 2026-12-10), path unclear: switch after it is live and documented.
+- `/oauth/deauthorize` retires 2027-06-01; `/oauth/revoke` needs client_id + client_secret + token (fixed in disconnect).
+- Decision pending (author): what to offer people without a subscription.
 
 ## Before publishing: guided setup for non-technical friends (decided 2026-12-09)
 The app must guide people itself, interactively, free, simple and professional-looking; not a document.

@@ -90,7 +90,9 @@ def disconnect():
     if env.get("REFRESH_TOKEN"):
         try:
             token = access_token(env)
-            try: post("https://www.strava.com/oauth/revoke", {"token": token})
+            # /oauth/revoke needs the app's keys (checked on 2026-12-10); /oauth/deauthorize retires June 2027
+            try: post("https://www.strava.com/oauth/revoke", {"client_id": env["CLIENT_ID"], "client_secret": env["CLIENT_SECRET"],
+                                                               "token": token})
             except urllib.error.HTTPError: post("https://www.strava.com/oauth/deauthorize", {"access_token": token})
             print("Strava access revoked.")
         except Exception as e:

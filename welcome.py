@@ -121,9 +121,12 @@ class Handler(BaseHTTPRequestHandler):
         self.send(404, "Not found", "text/plain")
 
     def do_POST(self):
+        # read the body first, even to refuse: closing with unread data makes macOS reset the connection
+        n = max(0, int(self.headers.get("Content-Length") or 0))
+        if n > 100_000: self.close_connection = True; return self.send(413, {"error": "too large"})
+        raw = self.rfile.read(n) if n else b""
         if not self.local() or self.headers.get("X-Key") != KEY: return self.send(403, {"error": "forbidden"})
-        n = int(self.headers.get("Content-Length") or 0)
-        d = json.loads(self.rfile.read(n) or b"{}") if n else {}
+        d = json.loads(raw or b"{}")
         path = urllib.parse.urlparse(self.path).path
         if path == "/api/save": return self.send(200, save(d))
         if path == "/api/strava-check": return self.send(200, check_keys(d))   # never sends the secret back

@@ -132,6 +132,14 @@ class WelcomePage(unittest.TestCase):
         with self.strava_says(401, {"errors": [{"resource": "Application"}]}):
             self.assertNotIn(SECRET.encode(), self.check({"client_id": "12345", "client_secret": ""})[2])
 
+    def test_disconnect_revokes_with_app_keys(self):
+        strava_sync.write_env({"CLIENT_ID": "12345", "CLIENT_SECRET": SECRET, "REFRESH_TOKEN": "r"})
+        with mock.patch.object(strava_sync, "access_token", return_value="tok"),              mock.patch.object(strava_sync, "post", return_value={}) as post, mock.patch("builtins.print"):
+            strava_sync.disconnect()
+        url, data = post.call_args[0]
+        self.assertEqual((url, data), ("https://www.strava.com/oauth/revoke", {"client_id": "12345", "client_secret": SECRET, "token": "tok"}))
+        self.assertFalse(os.path.exists(strava_sync.ENV))
+
 
 if __name__ == "__main__":
     unittest.main()
