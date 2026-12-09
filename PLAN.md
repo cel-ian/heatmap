@@ -38,12 +38,18 @@ Goal: a public, open-source app inspired by the author's private heatmap
 - [x] Official "Compatible with Strava" logo on the map (Strava's trademark, not MIT)
 - [x] Install walk-through from the GitHub-style ZIP; fixed: exports dropped late were not on the map
 - [x] CI (2026-12-09): Ubuntu, Windows and macOS (3.13) pass
+- [x] Guided setup (2026-12-10): setup.bat / update.bat / setup.command find Python (Store stub ignored) and offer
+      to install it; Strava wizard in the welcome page (4 screens, illustrations, copy buttons, format check,
+      live key check against Strava). Walked through from the ZIP with fake keys.
 
 ## Not verified yet
 - A real full Garmin bulk export: tested on a full-layout export built from 22 real public watch files;
   only summarizedActivities.json is synthetic (format from community parsers). Recent (iOS 17+) Apple export not seen.
 - macOS + Python 3.10 in CI: GitHub had no free Mac runner (infrastructure error); macOS + 3.13 passes.
 - Strava revoke endpoint (`/oauth/revoke`): written from Strava's docs, not tried with a real account.
+- Guided setup: the real Python install (winget, python.org) was not run; `setup.command` never ran on a real Mac
+  (only `bash -n`, also in CI). Key check with *correct* keys: assumed (wrong ID / wrong secret replies seen live).
+- Strava's developer page now says "A Strava subscription is required" to create an API app: check with a free account.
 
 ## Before publishing: guided setup for non-technical friends (decided 2026-12-09)
 The app must guide people itself, interactively, free, simple and professional-looking; not a document.

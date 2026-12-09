@@ -2,7 +2,7 @@
 
 Strava itself is faked (no internet) and nothing is scheduled on the computer running the tests.
 """
-import http.client, json, os, shutil, sys, tempfile, threading, unittest
+import http.client, io, json, os, shutil, sys, tempfile, threading, unittest, urllib.error
 from http.server import ThreadingHTTPServer
 from unittest import mock
 
@@ -10,6 +10,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 os.environ["HEATMAP_NO_OPEN"] = "1"
 import heatmap, strava_sync, welcome  # noqa: E402
+
+SECRET = "ab" * 20   # a made-up Client Secret in the right format (40 hex characters)
 
 
 class WelcomePage(unittest.TestCase):
@@ -55,7 +57,7 @@ class WelcomePage(unittest.TestCase):
     def test_save_and_connect_strava(self):
         status, _, body = self.request("POST", "/api/save", {
             "sources": ["strava", "garmin"], "sports": ["Run", "Ride"], "no_gps": False, "strava_private": True,
-            "hourly": True, "client_id": "12345", "client_secret": "s3cret"})
+            "hourly": True, "client_id": " 12345 ", "client_secret": SECRET.upper() + " "})   # pasted with spaces
         nxt = json.loads(body)["next"]
         self.assertTrue(nxt.startswith("https://www.strava.com/oauth/authorize?"))
         self.assertIn("activity%3Aread_all", nxt)
@@ -66,7 +68,7 @@ class WelcomePage(unittest.TestCase):
         status, where, _ = self.request("GET", "/strava?code=abc&scope=read,activity:read_all", key=False)
         self.assertEqual((status, where), (302, "/?step=done&strava=ok"))
         env = strava_sync.read_env()
-        self.assertEqual((env["CLIENT_ID"], env["CLIENT_SECRET"], env["REFRESH_TOKEN"]), ("12345", "s3cret", "fake-refresh"))
+        self.assertEqual((env["CLIENT_ID"], env["CLIENT_SECRET"], env["REFRESH_TOKEN"]), ("12345", SECRET, "fake-refresh"))
 
     def test_strava_access_refused(self):
         strava_sync.write_env({"CLIENT_ID": "1", "CLIENT_SECRET": "2"})
@@ -74,6 +76,61 @@ class WelcomePage(unittest.TestCase):
         self.assertEqual(status, 302)
         self.assertTrue(where.startswith("/?step=strava&error="))
         self.assertNotIn("REFRESH_TOKEN", strava_sync.read_env())
+
+    def test_wrong_format_is_refused(self):
+        base = {"sources": ["strava"], "sports": ["Run"], "hourly": False}
+        for cid, secret, word in (("12a45", SECRET, "Client ID"), ("12345", "too-short", "Client Secret"), ("12345", SECRET + "0", "Client Secret")):
+            r = json.loads(self.request("POST", "/api/save", dict(base, client_id=cid, client_secret=secret))[2])
+            self.assertIn(word, r["error"])
+        self.assertFalse(os.path.exists(strava_sync.ENV))   # nothing written
+
+    def check(self, body, key=True, host=None):
+        status, _, raw = self.request("POST", "/api/strava-check", body, key=key, host=host)
+        return status, (json.loads(raw) if status == 200 else None), raw
+
+    def strava_says(self, code, body):
+        err = urllib.error.HTTPError("https://www.strava.com/oauth/token", code, "x", {}, io.BytesIO(json.dumps(body).encode()))
+        return mock.patch.object(strava_sync, "post", side_effect=err)
+
+    def test_check_keys(self):
+        keys = {"client_id": "12345", "client_secret": SECRET}
+        # right keys: Strava only refuses our made-up code
+        with self.strava_says(400, {"message": "Bad Request", "errors": [{"resource": "AuthorizationCode", "field": "code", "code": "invalid"}]}):
+            self.assertEqual(self.check(keys)[1]["ok"], True)
+        # unknown Client ID, wrong Secret (both seen from Strava on 2026-12-10)
+        with self.strava_says(400, {"message": "Bad Request", "errors": [{"resource": "Application", "field": "client_id", "code": "invalid"}]}):
+            r = self.check(keys)[1]
+            self.assertEqual((r["ok"], r["field"]), (False, "client_id"))
+        with self.strava_says(401, {"message": "Authorization Error", "errors": [{"resource": "Application", "field": "", "code": "invalid"}]}):
+            r = self.check(keys)[1]
+            self.assertEqual((r["ok"], r["field"]), (False, "client_secret"))
+            self.assertIn("show", r["error"])
+        with self.strava_says(503, {}):   # Strava down: don't block
+            self.assertTrue(self.check(keys)[1]["ok"])
+        with mock.patch.object(strava_sync, "post", side_effect=urllib.error.URLError("offline")):
+            self.assertIn("online", self.check(keys)[1]["error"])
+        # format is checked before asking Strava
+        with mock.patch.object(strava_sync, "post") as post:
+            self.assertEqual(self.check({"client_id": "12345", "client_secret": "abc"})[1]["field"], "client_secret")
+            self.assertEqual(self.check({"client_id": "", "client_secret": SECRET})[1]["field"], "client_id")
+            post.assert_not_called()
+        # an empty Secret means the one already saved
+        strava_sync.write_env({"CLIENT_ID": "12345", "CLIENT_SECRET": SECRET})
+        with mock.patch.object(strava_sync, "post", return_value={}) as post:
+            self.assertTrue(self.check({"client_id": "12345", "client_secret": ""})[1]["ok"])
+            self.assertEqual(post.call_args[0][1]["client_secret"], SECRET)
+
+    def test_check_keys_is_private(self):
+        keys = {"client_id": "12345", "client_secret": SECRET}
+        with mock.patch.object(strava_sync, "post") as post:
+            self.assertEqual(self.check(keys, key=False)[0], 403)
+            self.assertEqual(self.check(keys, host="evil.example:80")[0], 403)
+            post.assert_not_called()
+        strava_sync.write_env({"CLIENT_ID": "12345", "CLIENT_SECRET": SECRET})
+        for path in ("/api/state", "/"):   # the saved secret never goes back to the page
+            self.assertNotIn(SECRET.encode(), self.request("GET", path)[2])
+        with self.strava_says(401, {"errors": [{"resource": "Application"}]}):
+            self.assertNotIn(SECRET.encode(), self.check({"client_id": "12345", "client_secret": ""})[2])
 
 
 if __name__ == "__main__":

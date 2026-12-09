@@ -3,3 +3,4 @@
 *.ico binary
 *.png binary
 *.fit binary
+*.command text eol=lf

@@ -32,6 +32,9 @@ jobs:
           HEATMAP_SAMPLES: samples
           HEATMAP_NO_OPEN: "1"
       - run: python build_heatmap.py --demo
+      - name: Mac setup file is a valid, executable script
+        if: runner.os == 'macOS'
+        run: bash -n setup.command && test -x setup.command
 
   secrets:
     # no passwords or API keys in the code or its history (gitleaks, free and open source)

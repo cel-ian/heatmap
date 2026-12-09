@@ -103,8 +103,51 @@ def mark_races_enabled():
 
 
 API_SETTINGS = "https://www.strava.com/settings/api"
-API_STEPS = ("Application Name: My heatmap (any name without the word Strava). Category: Visualizer. "
-             "Website: http://localhost. Authorization Callback Domain: localhost.")
+# What to type in Strava's "create an app" form (the welcome page shows each with a copy button)
+API_FIELDS = [("Application Name", "My heatmap", "Any name without the word Strava"),
+              ("Category", "Visualizer", "Pick it in the list"),
+              ("Website", "http://localhost", ""),
+              ("Authorization Callback Domain", "localhost", "Must be exactly this")]
+API_STEPS = " ".join(f"{label}: {value}." for label, value, _ in API_FIELDS)
+CLIENT_ID_RE, CLIENT_SECRET_RE = re.compile(r"\d{1,12}"), re.compile(r"[0-9a-f]{40}")
+
+
+def check_format(client_id, client_secret):
+    """Plain-English problem with a pasted Client ID / Secret, or "" if they look right. Empty = not checked."""
+    if client_id and not CLIENT_ID_RE.fullmatch(client_id):
+        return "The Client ID is a number only (like 123456). Copy the number next to \"Client ID\" on the Strava page."
+    if client_secret and not CLIENT_SECRET_RE.fullmatch(client_secret.lower()):
+        return (f"The Client Secret is 40 letters and numbers (you pasted {len(client_secret)}). On the Strava page, "
+                "click \"show\" next to Client Secret, then copy the whole code.")
+    return ""
+
+
+def check_keys(client_id, client_secret):
+    """Ask Strava whether this Client ID and Secret go together, before the Authorize page.
+
+    We send a made-up authorization code: with wrong keys Strava refuses the app itself, with right keys
+    it only refuses the code. Returns (ok, field, message); field is "client_id", "client_secret" or "".
+    Anything we don't recognise counts as OK, so a change on Strava's side can never block good keys.
+    """
+    try:
+        post("https://www.strava.com/oauth/token", {"client_id": client_id, "client_secret": client_secret,
+                                                    "code": "heatmap-key-check", "grant_type": "authorization_code"})
+        return True, "", ""
+    except urllib.error.HTTPError as e:
+        try: errors = json.load(e).get("errors") or []
+        except Exception: errors = []
+        app = [x for x in errors if isinstance(x, dict) and x.get("resource") == "Application"]
+        if e.code == 400 and any(x.get("field") == "client_id" for x in app):
+            return False, "client_id", ("Strava doesn't know this Client ID. Copy it again from the Strava page: "
+                                        "it's the number next to \"Client ID\".")
+        if e.code == 401 and app:
+            return False, "client_secret", ("This Client Secret doesn't match the Client ID. On the Strava page, click "
+                                            "\"show\" next to Client Secret and copy it again.")
+        if e.code == 429 or e.code >= 500:
+            return True, "", "Strava is busy, so the keys couldn't be checked now. You can continue."
+        return True, "", ""
+    except (urllib.error.URLError, OSError):
+        return False, "", "Can't reach Strava. Check that this computer is online, then try again."
 
 
 def auth_url(client_id, include_private, redirect=f"http://localhost:{PORT}/"):
@@ -139,9 +182,15 @@ def setup(include_private=True):
     print("  This app is yours alone: no one else, not even the author of this project, gets your keys or data.\n")
     webbrowser.open(API_SETTINGS)
     env = read_env()
-    env["CLIENT_ID"] = input("  Paste the Client ID (right-click or Ctrl+V, then Enter): ").strip() or env.get("CLIENT_ID", "")
-    s = input("  Paste the Client Secret (right-click or Ctrl+V, then Enter): ").strip()
-    env["CLIENT_SECRET"] = s or env.get("CLIENT_SECRET", "")
+    while True:
+        env["CLIENT_ID"] = input("  Paste the Client ID (right-click or Ctrl+V, then Enter): ").strip() or env.get("CLIENT_ID", "")
+        s = input("  Paste the Client Secret (right-click or Ctrl+V, then Enter): ").strip().lower()
+        env["CLIENT_SECRET"] = s or env.get("CLIENT_SECRET", "")
+        problem = check_format(env["CLIENT_ID"], env["CLIENT_SECRET"])
+        if not problem:
+            ok, _, problem = check_keys(env["CLIENT_ID"], env["CLIENT_SECRET"])
+            if ok: break
+        print(f"\n  {problem}\n")
     code = {}
 
     class H(BaseHTTPRequestHandler):

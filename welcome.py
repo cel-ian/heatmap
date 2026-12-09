@@ -27,7 +27,26 @@ def state():
             "strava_connected": bool(env.get("REFRESH_TOKEN")), "first_time": not os.path.exists(heatmap.CONFIG),
             "apps": {k: {"name": v["name"], "steps": v.get("steps", v.get("how", "")), "folder": v.get("folder"), "url": v.get("url")}
                      for k, v in heatmap.SOURCES.items()},
-            "sport_names": build_heatmap.SPORT_GROUPS, "api_steps": strava_sync.API_STEPS}
+            "sport_names": build_heatmap.SPORT_GROUPS,
+            "api_fields": [{"label": l, "value": v, "hint": h, "copy": l != "Category"} for l, v, h in strava_sync.API_FIELDS]}
+
+
+def clean(s):
+    """A pasted code without spaces or line breaks (copying from a web page often adds some)."""
+    return "".join(str(s or "").split())
+
+
+def check_keys(d):
+    """Format first (no internet needed), then ask Strava. An empty Secret means: the one already saved."""
+    cid, secret = clean(d.get("client_id")), clean(d.get("client_secret")).lower()
+    secret = secret or strava_sync.read_env().get("CLIENT_SECRET", "")
+    if not cid or not secret:
+        return {"ok": False, "field": "client_id" if not cid else "client_secret",
+                "error": "Paste your " + ("Client ID" if not cid else "Client Secret") + " first."}
+    for field, problem in (("client_id", strava_sync.check_format(cid, "")), ("client_secret", strava_sync.check_format("", secret))):
+        if problem: return {"ok": False, "field": field, "error": problem}
+    ok, field, msg = strava_sync.check_keys(cid, secret)
+    return {"ok": ok, "field": field, "error": "" if ok else msg, "note": msg if ok else ""}
 
 
 def save(d):
@@ -45,11 +64,13 @@ def save(d):
     if "strava" not in cfg["sources"]:
         return {"next": "/?step=done"}
     env = strava_sync.read_env()
-    cid, secret = str(d.get("client_id") or "").strip(), str(d.get("client_secret") or "").strip()
+    cid, secret = clean(d.get("client_id")), clean(d.get("client_secret")).lower()
+    problem = strava_sync.check_format(cid, secret)
+    if problem: return {"error": problem}
     if cid: env["CLIENT_ID"] = cid
     if secret: env["CLIENT_SECRET"] = secret
     if not env.get("CLIENT_ID") or not env.get("CLIENT_SECRET"):
-        return {"error": "Paste your Strava Client ID and Client Secret first (step 1 of Strava)."}
+        return {"error": "Paste your Strava Client ID and Client Secret first (in the Strava steps above)."}
     strava_sync.write_env(env)
     if env.get("REFRESH_TOKEN") and not d.get("reconnect"):
         return {"next": "/?step=done"}
@@ -105,6 +126,7 @@ class Handler(BaseHTTPRequestHandler):
         d = json.loads(self.rfile.read(n) or b"{}") if n else {}
         path = urllib.parse.urlparse(self.path).path
         if path == "/api/save": return self.send(200, save(d))
+        if path == "/api/strava-check": return self.send(200, check_keys(d))   # never sends the secret back
         if path == "/api/open":     # open an app's folder (and its export page) on this computer
             src = heatmap.SOURCES.get(d.get("source"))
             if src and src.get("folder"):

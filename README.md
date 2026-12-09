@@ -37,19 +37,21 @@ Details: [PRIVACY.md](PRIVACY.md). The code is short and open: you can check all
 
 ## Install
 
-1. Install [Python](https://www.python.org/downloads/) 3.10 or newer (on Windows, tick "Add Python to PATH").
-2. Download this project (green **Code** button > **Download ZIP**) and unzip it.
-3. Run the setup, in a terminal opened in that folder (on Windows you can double-click `setup.bat`):
-   ```
-   python heatmap.py setup
-   ```
+1. Download this project (green **Code** button > **Download ZIP**) and unzip it.
+2. Double-click the setup file in that folder:
+   - Windows: `setup.bat`. If Windows says it protected your PC: **More info** > **Run anyway**.
+   - Mac: `setup.command`. The first time, macOS blocks it because it was downloaded: right-click it > **Open** > **Open**
+     (on recent macOS: System Settings > Privacy & Security > **Open Anyway**).
+
+   The app needs Python (free). If it is missing, the setup says so and offers to install it, then carries on by itself.
+   Or, in a terminal with Python 3.10 or newer: `python heatmap.py setup`.
    A welcome page opens in your browser (it runs on your computer only). Pick the apps you use,
    the sports you do, and whether to include activities without GPS (treadmill, pool, gym).
    Only the sports you pick are downloaded. For each app, the page shows the 1 or 2 steps to do:
 
    | App | What you do once |
    |---|---|
-   | Strava | Create your own free API app (the setup opens the page and tells you what to fill in), then click Authorize. After that it syncs every hour by itself. |
+   | Strava | Create your own free API app: the page walks you through it, with a copy button for each value and a check of your keys. Then click Authorize. After that it syncs every hour by itself. |
    | Garmin Connect | Request your data export on garmin.com (the setup opens the page), then drop the zip Garmin emails you in the folder that opens. |
    | Apple Health | On the iPhone: Health > your picture > Export All Health Data. Drop export.zip in the folder that opens. |
    | Samsung Health | Settings > Download personal data. Drop the folder in the folder that opens. |
@@ -103,6 +105,7 @@ the real hourly job on each system, and importing a real Garmin watch file.
 | File | What it does |
 |---|---|
 | `heatmap.py` | The command: setup, update, open, demo, disconnect |
+| `setup.bat`, `update.bat`, `setup.command`, `tools/find-python.bat` | Double-click setup for Windows and Mac; installs Python if missing |
 | `welcome.py`, `welcome.html` | The setup page in your browser (runs on your computer only) |
 | `strava_sync.py` | Strava connection, hourly sync, scheduling on Windows/macOS/Linux |
 | `build_heatmap.py` | Merges every source, removes duplicates, writes `heatmap.html` |
