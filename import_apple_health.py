@@ -89,7 +89,7 @@ def main():
             if depth == 1 and el.tag != "Workout": root.clear(); continue
             if el.tag != "Workout": continue
             kind = el.get("workoutActivityType", "").replace("HKWorkoutActivityType", "")
-            sport = SPORT.get(kind)
+            sport = SPORT.get(kind, kind)    # yoga, strength...: kept as "Other" if the user ticked "Everything else"
             if not sport: root.clear(); continue
             start = when(el.get("startDate"))
             secs = float(el.get("duration") or 0) * TO_SEC.get(el.get("durationUnit", "min"), 60)

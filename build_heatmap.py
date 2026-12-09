@@ -56,7 +56,8 @@ def read_xml_track(raw):
                 if t == "LongitudeDegrees": lng = float(c.text)
             if lat is not None: pts.append((lat, lng))
         elif tag in ("time", "Id") and when is None and el.text and re.match(r"\d{4}-\d\d-\d\d", el.text):
-            when = el.text[:10]
+            try: when = local_time(el.text).strftime("%Y-%m-%d")
+            except ValueError: when = el.text[:10]
         elif tag == "name" and name is None and el.text:
             name = el.text.strip()
         elif tag == "type" and sport is None and el.text:
@@ -64,6 +65,15 @@ def read_xml_track(raw):
         elif tag == "Activity" and el.get("Sport"):
             sport = el.get("Sport")
     return pts, when, name, sport
+
+
+def local_time(text):
+    """GPX/TCX time (UTC, e.g. 2018-11-08T12:03:05Z) -> local clock time on this computer, without time zone.
+    Uses this computer's time zone (with summer time): right for activities at home, close enough abroad."""
+    from datetime import timezone
+    t = datetime.fromisoformat(text.strip().replace("Z", "+00:00"))
+    if t.tzinfo is None: t = t.replace(tzinfo=timezone.utc)      # GPX times are UTC by definition
+    return t.astimezone().replace(tzinfo=None)
 
 
 def read_fit(path):

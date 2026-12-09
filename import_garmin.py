@@ -16,9 +16,6 @@ import importers_common as c
 HERE = c.HERE
 FOLDER = os.path.join(HERE, "add-garmin")
 OUT = "import-garmin.json"
-SPORTS = ("run", "cycl", "bik", "rid", "hik", "walk", "swim", "ski", "snowboard")
-
-
 def files():
     """Yield (name, bytes) for every file in add-garmin/, opening zips inside zips."""
     def walk_zip(z, prefix):
@@ -88,9 +85,9 @@ def main():
             elif low.endswith((".gpx", ".tcx", ".gpx.gz", ".tcx.gz")):
                 raw = (gzip.decompress(data) if low.endswith(".gz") else data).strip()
                 pts, day, title, sport = c.b.read_xml_track(raw)
-                times = re.findall(rb"<(?:\w+:)?(?:time|Time|Id)>(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)", raw)
+                times = re.findall(rb"<(?:\w+:)?(?:time|Time|Id)>(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:?\d\d)?)", raw)
                 if not times: continue
-                t0, t1 = (datetime.fromisoformat(t.decode()) for t in (times[0], times[-1]))   # UTC: close enough to skip duplicates
+                t0, t1 = (c.b.local_time(t.decode()) for t in (times[0], times[-1]))   # UTC in the file -> local time
                 info = {"sport": sport or "", "start": t0, "km": 0, "secs": (t1 - t0).total_seconds(), "pts": pts, "name": title}
             elif low.endswith("summarizedactivities.json"):
                 summaries.append(json.loads(data)); continue
@@ -99,7 +96,6 @@ def main():
         except Exception as e:
             print(f"Skipped {os.path.basename(name)} ({e.__class__.__name__})"); continue
         if not info: continue
-        if info["sport"] and not any(s in info["sport"].lower() for s in SPORTS): continue   # yoga, strength...
         info["sport"] = info["sport"] or c.guess_sport(info["pts"], info["secs"])
         if not info["sport"]: continue
         if c.overlaps(info["start"], info["secs"], spans): skipped += 1; continue
@@ -115,7 +111,7 @@ def main():
             typ = a.get("activityType") or a.get("sportType") or ""
             if isinstance(typ, dict): typ = typ.get("typeKey") or ""      # some exports use {"typeKey": "running"}
             typ = str(typ)
-            if not a.get("startTimeLocal") or not any(s in typ.lower() for s in SPORTS): continue
+            if not a.get("startTimeLocal"): continue   # yoga, strength...: kept; the setup's sport choice decides
             # startTimeLocal: local clock time as epoch milliseconds (Garmin units: ms, cm)
             start = datetime(1970, 1, 1) + timedelta(milliseconds=float(a["startTimeLocal"]))
             secs = (a.get("duration") or 0) / 1000

@@ -7,6 +7,7 @@ tested too.
 """
 import io, json, os, shutil, sys, tempfile, unittest, zipfile
 from unittest import mock
+from datetime import datetime
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
@@ -62,9 +63,10 @@ class AppleHealth(Sandbox):
 
     def test_import(self):
         self.make_zip()
+        json.dump({"sports": ["Run", "Ride", "Hike", "Swim", "Ski"]}, open(os.path.join(self.dir, "config.json"), "w"))
         apple.main()
         meta = self.result("import-apple.json")["meta"]
-        self.assertEqual(len(meta), 2)                       # yoga skipped
+        self.assertEqual(len(meta), 2)                       # yoga skipped: "Everything else" not ticked
         run = next(v for v in meta.values() if v["sport"] == "Run")
         ride = next(v for v in meta.values() if v["sport"] == "Ride")
         self.assertEqual(run["start"], "2025-05-01T07:30:00")  # local time, as on the phone
@@ -76,7 +78,7 @@ class AppleHealth(Sandbox):
         json.dump({"meta": {"1": {"start": "2025-05-01T07:40", "elapsed": 600}}},
                   open(os.path.join(self.dir, "tracks-synced.json"), "w"))
         apple.main()
-        self.assertEqual([v["sport"] for v in self.result("import-apple.json")["meta"].values()], ["Ride"])
+        self.assertEqual([v["sport"] for v in self.result("import-apple.json")["meta"].values()], ["Ride", "Yoga"])
 
 
 class Garmin(Sandbox):
@@ -95,7 +97,10 @@ class Garmin(Sandbox):
             z.writestr("DI_CONNECT/DI-Connect-Uploaded-Files/UploadedFiles_0-_Part2.zip", inner.getvalue())  # same file again
             z.writestr("__MACOSX/DI_CONNECT/._user_0_summarizedActivities.json", b"\x00junk")
             z.writestr("DI_CONNECT/DI-Connect-Fitness/user_0_summarizedActivities.json", json.dumps(summary))
-        garmin.main()
+        json.dump({"sports": ["Run", "Ride", "Hike", "Swim", "Ski"]}, open(os.path.join(self.dir, "config.json"), "w"))
+        utc = lambda t: datetime.fromisoformat(t.replace("Z", "")[:19])   # read GPX times as if this computer were on UTC
+        with mock.patch.object(b, "local_time", utc):
+            garmin.main()
         meta = list(self.result("import-garmin.json")["meta"].values())
         self.assertEqual(sorted(v["name"] for v in meta), ["Test", "Treadmill"])   # duplicate, yoga and repeat skipped
         tread = next(v for v in meta if v["name"] == "Treadmill")
@@ -153,6 +158,19 @@ class Choices(Sandbox):
         out = os.path.join(self.dir, "heatmap.html")
         b.main(self.dir, out)
         self.assertIn('"cal": "Swim"', open(out, encoding="utf-8").read())
+
+    def test_everything_else(self):
+        """Yoga from Apple Health comes in as 'Other' when 'Everything else' is ticked."""
+        AppleHealth.make_zip(self)
+        apple.main()
+        sports = sorted(v["sport"] for v in self.result("import-apple.json")["meta"].values())
+        self.assertIn("Yoga", sports)
+        self.assertEqual(b.calendar_sport("Yoga"), "Other")
+
+    def test_gpx_time_is_local(self):
+        from datetime import timezone
+        self.assertEqual(b.local_time("2018-11-07T22:30:26.000Z"),
+                         datetime(2018, 11, 7, 22, 30, 26, tzinfo=timezone.utc).astimezone().replace(tzinfo=None))
 
     def test_guess_sport(self):
         line = lambda km: [(51.5, -0.1), (51.5 + km / 111.2, -0.1)]
