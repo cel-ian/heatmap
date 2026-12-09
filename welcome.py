@@ -113,7 +113,9 @@ class Handler(BaseHTTPRequestHandler):
             if d.get("source") == "strava_api": webbrowser.open(strava_sync.API_SETTINGS)
             return self.send(200, {"ok": True})
         if path == "/api/build":
-            if not STATUS["building"]: threading.Thread(target=build, daemon=True).start()
+            if not STATUS["building"]:
+                STATUS.update(building=True, done=False, error="")   # set now, so the page never sees an old "done"
+                threading.Thread(target=build, daemon=True).start()
             return self.send(200, {"ok": True})
         if path == "/api/finish":
             heatmap.open_heatmap()

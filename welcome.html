@@ -190,7 +190,7 @@ function done() {
   $('exports').innerHTML = folders.map(([k, a]) => `<div class="card" style="background:#151515">
       <h2>${esc(a.name)}</h2><p class="how">${esc(a.steps)}</p>
       <div class="row">${a.url ? `<button data-page="${k}">Open the export page</button>` : ''}<button data-folder="${k}">Open the folder</button></div>
-      <p class="muted">That's all: once the file is in the folder, it's imported at the next update${$('hourly').checked ? ' (within the hour)' : ''}.</p></div>`).join('');
+      <p class="muted">That's all: once the file is in the folder, it's imported when you click <b>Open my heatmap</b> below${$('hourly').checked ? ' (or by itself within the hour)' : ''}.</p></div>`).join('');
   document.querySelectorAll('[data-folder]').forEach(b => b.onclick = () => api('/api/open', { source: b.dataset.folder }));
   document.querySelectorAll('[data-page]').forEach(b => b.onclick = () => api('/api/open', { source: b.dataset.page, page: true }));
   api('/api/build').then(poll);
@@ -203,7 +203,20 @@ async function poll() {
     : `<p class="ok">Your heatmap is ready.</p>` + s.log.map(l => `<p class="muted">${esc(l)}</p>`).join('');
   $('finish').disabled = false;
 }
-$('finish').onclick = () => api('/api/finish').then(() => {
+async function waitBuild() {   // resolves when the background update is finished
+  for (;;) {
+    const s = await fetch('/api/status').then(r => r.json()).catch(() => ({}));
+    if (!s.building && (s.done || s.error)) return s;
+    await new Promise(r => setTimeout(r, 1500));
+  }
+}
+// update first, so exports dropped in a folder after the first build are on the map
+$('finish').onclick = async () => {
+  $('finish').disabled = true; $('finish').textContent = 'Updating…';
+  await api('/api/build'); await waitBuild();
+  finish();
+};
+const finish = () => api('/api/finish').then(() => {
   document.querySelector('main').innerHTML = '<h1>Done</h1><p class="sub">Your heatmap opened in a new tab. You can close this page.</p>' +
     '<p class="muted">Change your choices any time: <code>python heatmap.py setup</code></p>';
 });
