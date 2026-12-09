@@ -14,8 +14,8 @@ jobs:
         python: ["3.9", "3.13"]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python }}
       - run: pip install fitdecode
@@ -23,10 +23,24 @@ jobs:
         shell: bash
         run: |
           mkdir -p samples
-          curl -sSfL -o samples/20200813_run_garmin_fenix_6.fit https://raw.githubusercontent.com/msimms/TestFilesForFitnessApps/master/fit/20200813_run_garmin_fenix_6.fit
+          for f in 20200813_run_garmin_fenix_6.fit 20210218_zwift_bike_race.fit; do
+            curl -sSfL -o samples/$f https://raw.githubusercontent.com/msimms/TestFilesForFitnessApps/master/fit/$f
+          done
       - run: python -m unittest discover -s tests -v
         env:
           HEATMAP_REAL_SCHEDULE: "1"
           HEATMAP_SAMPLES: samples
           HEATMAP_NO_OPEN: "1"
       - run: python build_heatmap.py --demo
+
+  secrets:
+    # no passwords or API keys in the code or its history (gitleaks, free and open source)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Scan for secrets
+        run: |
+          curl -sSfL https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz | tar xz gitleaks
+          ./gitleaks git . --redact --no-banner

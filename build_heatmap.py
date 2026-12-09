@@ -123,11 +123,23 @@ def calendar_sport(raw):
     """Strava sport_type -> the groups used in the calendar and stats."""
     r = (raw or "").lower()
     if "run" in r: return "Run"
-    if "ride" in r or "bike" in r or "cycl" in r: return "Ride"
+    if "ride" in r or "bik" in r or "cycl" in r: return "Ride"
     if "swim" in r: return "Swim"
     if "hike" in r or "walk" in r: return "Hike"
     if "ski" in r or "snowboard" in r: return "Ski"
     return "Other"
+
+
+# sports the user picks in the setup (config.json "sports"); unticked ones are never downloaded
+SPORT_GROUPS = {"Run": "Running", "Ride": "Cycling", "Hike": "Walking & hiking", "Ski": "Skiing & snowboarding",
+                "Swim": "Swimming", "Other": "Everything else (gym, yoga, ...)"}
+
+
+def wanted(sport, gps, cfg):
+    """Does the user want this activity? cfg = config.json: "sports" (groups above), "no_gps" (keep activities without GPS)."""
+    sports = cfg.get("sports")
+    if sports and calendar_sport(sport) not in sports: return False
+    return bool(gps) or cfg.get("no_gps", True)
 
 
 GENERIC = re.compile(r"^((course à pied|course)( (le|en|du|de))?( (matin|matinale|soir|soirée|midi|après-midi|nuit))?|(morning|afternoon|evening|lunch|night) (run|ride|walk|swim)|(sortie|vélo) .*(matin|soir|soirée|midi))$", re.I)
@@ -271,7 +283,12 @@ def main(data_dir=HERE, out=OUT):
     if not meta:   # no sync yet: fall back to what the tracks know
         meta = {str(t["id"]): {"name": t.get("name", ""), "start": t.get("date", ""), "sport": t["sport"], "km": t.get("km", 0),
                                "moving": 0, "elapsed": 0, "elev": 0, "hr": None, "gps": True} for t in data}
-    meta = {**(samsung.get("meta") or {}), **meta}
+    # imported workouts keep their own sport and stats; Strava's win when both exist
+    meta = {**meta, **(samsung.get("meta") or {})} if not store.get("meta") else {**(samsung.get("meta") or {}), **meta}
+    cfg = load_config(HERE)   # sports and no-GPS choices from the setup
+    unwanted = {k for k, v in meta.items() if not wanted(v.get("sport"), v.get("gps", True), cfg)}
+    meta = {k: v for k, v in meta.items() if k not in unwanted}
+    data = [t for t in data if str(t["id"]) not in unwanted and (str(t["id"]) in meta or wanted(t["sport"], True, cfg))]
     man = json.load(open(extra, encoding="utf-8")) if os.path.exists(extra) else {}
     dupes = find_duplicates(meta, man.get("keep", []), man.get("hide", []))
     data = [t for t in data if str(t["id"]) not in dupes]

@@ -4,7 +4,7 @@ Every importer writes a JSON file {"meta": {...}, "tracks": {...}} that build_he
 merges with the Strava data. Strava always wins: a workout that overlaps a Strava
 activity in time is skipped.
 """
-import json, os
+import functools, json, os
 from datetime import datetime, timedelta
 
 import build_heatmap as b
@@ -16,6 +16,13 @@ def junk(name):
     """Hidden files a Mac adds to zips (__MACOSX/, ._name): not real data."""
     parts = name.replace("\\", "/").split("/")
     return "__MACOSX" in parts or parts[-1].startswith("._")
+
+
+def guess_sport(pts, secs):
+    """For files that don't say their sport: guess it from the average speed."""
+    if len(pts) < 2 or not secs: return "Other"
+    kmh = b.km(pts) / (secs / 3600)
+    return "Hike" if kmh < 6.5 else "Run" if kmh < 16 else "Ride"
 
 
 def strava_spans():
@@ -35,9 +42,21 @@ def overlaps(start, secs, spans):
     return any(min(end, e) - max(start, s) > timedelta(0) for s, e in spans)
 
 
+@functools.lru_cache()
+def _config(here, mtime):
+    return b.load_config(here)
+
+
+def config(here):
+    """config.json, read again only when it changes (the setup page can change it while running)."""
+    p = os.path.join(here, "config.json")
+    return _config(here, os.path.getmtime(p) if os.path.exists(p) else 0)
+
+
 def add(out, aid, name, sport, start, km, secs, pts=(), elev=0, hr=None, source=""):
     """Add one workout. start: local datetime; km: distance; secs: duration; pts: [(lat, lng), ...]."""
     gps = len(pts) >= 2
+    if not b.wanted(sport, gps, config(HERE)): return     # a sport the user didn't pick: not stored
     if gps and not km: km = b.km(pts)
     out["meta"][aid] = {"name": name, "start": start.strftime("%Y-%m-%dT%H:%M:%S"), "sport": sport,
                         "km": round(km or 0, 2), "moving": round(secs or 0), "elapsed": round(secs or 0),

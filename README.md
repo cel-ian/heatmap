@@ -8,7 +8,8 @@ recap. **It runs on your computer and your data never leaves it**: no account, n
 Works with **Strava** (automatic hourly sync), **Garmin Connect**, **Apple Health**,
 **Samsung Health** and any **GPX / TCX / FIT** file (Coros, Polar, Suunto, Wahoo, Komoot...).
 
-**[Try the live demo](https://cel-ian.github.io/heatmap/)** (made-up data, nothing to install)
+**[Try the live demo](https://cel-ian.github.io/heatmap/)** (nothing to install): two years of a made-up London runner,
+on real streets, with races, weekend rides and a few trips abroad.
 
 ![The heatmap demo, with made-up data](docs/screenshot.png)
 
@@ -26,6 +27,8 @@ Works with **Strava** (automatic hourly sync), **Garmin Connect**, **Apple Healt
 - Everything happens on your computer. The map is one file, `heatmap.html`.
 - Strava sends your activities **directly to your computer**, through your own free Strava API app,
   with **read-only** access that you can revoke any time.
+- Only the sports you pick are downloaded. Activities you set to "Only You" on Strava are included
+  by default (they are yours too, and stay on your computer); untick it in the setup if you prefer.
 - Exports from other apps are read from a folder on your computer, never uploaded.
 - The only other connection is the map background (Esri tiles), like any online map.
 - Remove everything with one command: `python heatmap.py disconnect`.
@@ -40,7 +43,9 @@ Details: [PRIVACY.md](PRIVACY.md). The code is short and open: you can check all
    ```
    python heatmap.py setup
    ```
-   Pick the apps you use. For each one, the setup tells you the 1 or 2 steps to do:
+   A welcome page opens in your browser (it runs on your computer only). Pick the apps you use,
+   the sports you do, and whether to include activities without GPS (treadmill, pool, gym).
+   Only the sports you pick are downloaded. For each app, the page shows the 1 or 2 steps to do:
 
    | App | What you do once |
    |---|---|
@@ -95,12 +100,13 @@ the real hourly job on each system, and importing a real Garmin watch file.
 
 | File | What it does |
 |---|---|
-| `heatmap.py` | The command: setup wizard, update, open, demo, disconnect |
+| `heatmap.py` | The command: setup, update, open, demo, disconnect |
+| `welcome.py`, `welcome.html` | The setup page in your browser (runs on your computer only) |
 | `strava_sync.py` | Strava connection, hourly sync, scheduling on Windows/macOS/Linux |
 | `build_heatmap.py` | Merges every source, removes duplicates, writes `heatmap.html` |
 | `template.html` | The whole app: Leaflet map, calendar, records, year in review |
 | `import_garmin.py`, `import_apple_health.py`, `import_samsung.py`, `importers_common.py` | Importers for app exports |
-| `make_demo_data.py`, `docs/` | The demo (published with GitHub Pages) |
+| `make_demo_data.py`, `demo_routes.json`, `docs/` | The demo (published with GitHub Pages). Routes computed once on OpenStreetMap data (© OpenStreetMap contributors, ODbL) by `tools/fetch_demo_routes.py` |
 | `lib/` | Leaflet 1.9.4, bundled so the page works offline except for map tiles |
 
 ## License

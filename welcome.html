@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Heatmap setup</title>
+<link rel="icon" href="/app-logo.svg">
+<style>
+  :root { --o: #fc5200; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #111; color: #eee; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 680px; margin: 0 auto; padding: 40px 20px 80px; }
+  header { display: flex; gap: 14px; align-items: center; margin-bottom: 8px; }
+  header img { width: 52px; height: 52px; }
+  h1 { font-size: 26px; margin: 0; }
+  h2 { font-size: 18px; margin: 0 0 4px; }
+  .sub { color: #999; margin: 0 0 14px; font-size: 14px; }
+  .card { background: #1a1a1a; border: 1px solid #2a2a2a; border-radius: 14px; padding: 18px 20px; margin: 16px 0; }
+  .card.step { display: none; }
+  .card.step.show { display: block; }
+  .num { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: #2b2b2b;
+         color: var(--o); font-size: 13px; font-weight: 700; margin-right: 8px; }
+  .priv { border-color: #1f4d2e; background: #12201a; }
+  .priv ul { margin: 6px 0 0; padding-left: 20px; color: #cfe8d6; font-size: 14px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }
+  label.opt { display: flex; gap: 10px; align-items: flex-start; border: 1px solid #333; border-radius: 10px; padding: 10px 12px;
+              cursor: pointer; background: #202020; user-select: none; }
+  label.opt:hover { border-color: var(--o); }
+  label.opt:has(input:checked) { border-color: var(--o); background: #2a1a12; }
+  label.opt input { accent-color: var(--o); margin-top: 3px; }
+  label.opt small { display: block; color: #999; font-size: 12px; }
+  .choice { display: flex; gap: 10px; flex-wrap: wrap; }
+  .how { color: #bbb; font-size: 14px; margin: 6px 0 10px; }
+  input[type=text], input[type=password] { width: 100%; padding: 9px 11px; border-radius: 8px; border: 1px solid #444;
+              background: #0e0e0e; color: #eee; font: inherit; margin: 4px 0 10px; }
+  button { font: inherit; border-radius: 999px; padding: 9px 18px; cursor: pointer; border: 1px solid #444; background: #232323; color: #eee; }
+  button:hover { border-color: var(--o); }
+  button.main { background: var(--o); border-color: var(--o); color: #fff; font-weight: 600; padding: 11px 26px; }
+  button:disabled { opacity: .5; cursor: default; }
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
+  .err { color: #ff8a65; margin-top: 10px; }
+  .ok { color: #7bd88f; }
+  .muted { color: #888; font-size: 13px; }
+  .bar { height: 6px; background: #2a2a2a; border-radius: 3px; overflow: hidden; margin: 12px 0; }
+  .bar i { display: block; height: 100%; width: 30%; background: var(--o); animation: slide 1.2s infinite ease-in-out; }
+  @keyframes slide { 0% { margin-left: -30%; } 100% { margin-left: 100%; } }
+  code { background: #0e0e0e; padding: 1px 5px; border-radius: 4px; }
+</style>
+</head>
+<body>
+<main>
+  <header><img src="/app-logo.svg" alt=""><div><h1 id="title">Welcome to Heatmap</h1>
+    <div class="sub" style="margin:0">Your activities on one map, with your calendar, records and year in review.</div></div></header>
+
+  <section class="card priv">
+    <h2>🔒 Your data stays on this computer</h2>
+    <ul>
+      <li>No account, no server, no tracking. This page itself runs on your computer only.</li>
+      <li>Strava sends your activities straight here, through your own free Strava key. Nobody else gets it, not even the people who made this app.</li>
+      <li>Exports from other apps are read from folders on this computer.</li>
+      <li>You can change these choices any time, or remove everything with <code>python heatmap.py disconnect</code>.</li>
+    </ul>
+  </section>
+
+  <!-- 1. apps -->
+  <section class="card step show" id="s-apps">
+    <h2><span class="num">1</span>Which apps do you use?</h2>
+    <p class="sub">Tick all that apply. Strava updates by itself; the others take one export.</p>
+    <div class="grid" id="apps"></div>
+  </section>
+
+  <!-- 2. sports -->
+  <section class="card step show" id="s-sports">
+    <h2><span class="num">2</span>Which sports do you do?</h2>
+    <p class="sub">Only these are downloaded and shown. You can change it later.</p>
+    <div class="grid" id="sports"></div>
+  </section>
+
+  <!-- 3. no GPS -->
+  <section class="card step show" id="s-gps">
+    <h2><span class="num">3</span>Activities without GPS?</h2>
+    <p class="sub">Treadmill, indoor bike, pool, gym, or anything entered by hand. They have no line on the map.</p>
+    <div class="choice">
+      <label class="opt"><input type="radio" name="nogps" value="1"><span>Include them<small>In your calendar, totals and year in review</small></span></label>
+      <label class="opt"><input type="radio" name="nogps" value="0"><span>Leave them out<small>Only activities with a GPS track</small></span></label>
+    </div>
+  </section>
+
+  <!-- 4. Strava -->
+  <section class="card step" id="s-strava">
+    <h2><span class="num">4</span>Connect Strava</h2>
+    <div id="stravaDone" class="ok" style="display:none">✓ Strava is connected. <button id="reconnect" style="margin-left:8px">Connect again</button></div>
+    <div id="stravaForm">
+      <p class="how"><b>Step 1 of 2.</b> Create your own free Strava key (about 1 minute). Strava asks every user to do this:
+        it means your data goes from Strava to you only.</p>
+      <div class="row"><button id="openApi">Open the Strava page</button><span class="muted">Fill in: <span id="apiSteps"></span></span></div>
+      <p class="how" style="margin-top:14px">Then copy the two codes shown on that page:</p>
+      <label>Client ID<input type="text" id="cid" autocomplete="off" inputmode="numeric" placeholder="e.g. 123456"></label>
+      <label>Client Secret<input type="password" id="secret" autocomplete="off" placeholder="40 letters and numbers"></label>
+      <p class="how"><b>Step 2 of 2.</b> Click <b>Save and connect</b> below. Strava asks you to <b>Authorize</b> read-only access to your activities.
+        You can revoke it any time in Strava &gt; Settings &gt; My Apps.</p>
+    </div>
+    <label class="opt" style="margin-top:10px"><input type="checkbox" id="private">
+      <span>Include activities set to “Only You”<small>Your private activities are yours too: they stay on this computer like the rest.</small></span></label>
+  </section>
+
+  <!-- 5. hourly -->
+  <section class="card step show" id="s-hourly">
+    <h2><span class="num" id="hourlyNum">4</span>Keep it up to date</h2>
+    <label class="opt"><input type="checkbox" id="hourly">
+      <span>Update my heatmap every hour in the background<small>New Strava activities and new exports appear by themselves. Recommended.</small></span></label>
+  </section>
+
+  <div class="row"><button class="main" id="save">Save and connect</button><span class="muted" id="saveNote"></span></div>
+  <div class="err" id="err"></div>
+
+  <!-- done -->
+  <section class="card step" id="s-done">
+    <h2>✓ All set</h2>
+    <p class="ok" id="stravaOk" style="display:none">Strava is connected.</p>
+    <div id="notes" class="muted"></div>
+    <div id="exports"></div>
+    <h2 style="margin-top:18px">Your heatmap</h2>
+    <div id="buildBox"><div class="bar"><i></i></div><p class="muted">Building your heatmap...<span id="stravaSlow"> The first Strava sync fetches your history step by step
+      (Strava allows a limited number of requests per hour), so older activities may take a few hourly updates to all appear.</span></p></div>
+    <div class="row"><button class="main" id="finish" disabled>Open my heatmap</button>
+      <button id="back">Change my choices</button></div>
+  </section>
+</main>
+<script>
+const KEY = '__KEY__';
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const api = (path, body) => fetch(path, { method: 'POST', headers: { 'X-Key': KEY, 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) }).then(r => r.json());
+const params = new URLSearchParams(location.search);
+let S;
+
+function checked(name) { return [...document.querySelectorAll(`input[name=${name}]:checked`)].map(i => i.value); }
+function refresh() {
+  const strava = checked('app').includes('strava');
+  $('s-strava').classList.toggle('show', strava);
+  $('hourlyNum').textContent = strava ? 5 : 4;
+  $('save').textContent = strava && !S.strava_connected ? 'Save and connect' : 'Save';
+  $('stravaDone').style.display = S.strava_connected ? '' : 'none';
+  $('stravaForm').style.display = S.strava_connected && !window.reconnect ? 'none' : '';
+}
+
+async function load() {
+  S = await fetch('/api/state').then(r => r.json());
+  if (!S.first_time) $('title').textContent = 'Heatmap settings';
+  $('apps').innerHTML = Object.entries(S.apps).map(([k, a]) =>
+    `<label class="opt"><input type="checkbox" name="app" value="${k}" ${S.sources.includes(k) || (S.first_time && k === 'strava') ? 'checked' : ''}>
+     <span>${esc(a.name)}<small>${k === 'strava' ? 'Automatic: connect once' : 'One export, imported by itself'}</small></span></label>`).join('');
+  $('sports').innerHTML = Object.entries(S.sport_names).map(([k, n]) =>
+    `<label class="opt"><input type="checkbox" name="sport" value="${k}" ${S.sports.includes(k) ? 'checked' : ''}><span>${esc(n)}</span></label>`).join('');
+  document.querySelector(`input[name=nogps][value="${S.no_gps ? 1 : 0}"]`).checked = true;
+  $('private').checked = S.strava_private; $('hourly').checked = S.hourly;
+  $('cid').value = S.client_id; if (S.has_secret) $('secret').placeholder = 'Saved (leave empty to keep it)';
+  $('apiSteps').textContent = S.api_steps;
+  document.querySelectorAll('input[name=app]').forEach(i => i.onchange = refresh);
+  refresh();
+  if (params.get('error')) $('err').textContent = params.get('error');
+  if (params.get('step') === 'done') done();
+}
+
+$('openApi').onclick = () => api('/api/open', { source: 'strava_api' });
+$('reconnect').onclick = () => { window.reconnect = true; S.strava_connected = false; refresh(); };
+$('save').onclick = async () => {
+  $('err').textContent = '';
+  if (!checked('app').length) { $('err').textContent = 'Pick at least one app.'; return; }
+  if (!checked('sport').length) { $('err').textContent = 'Pick at least one sport.'; return; }
+  $('save').disabled = true;
+  const r = await api('/api/save', { sources: checked('app'), sports: checked('sport'), no_gps: checked('nogps')[0] === '1',
+    strava_private: $('private').checked, hourly: $('hourly').checked, client_id: $('cid').value, client_secret: $('secret').value,
+    reconnect: !!window.reconnect }).catch(() => ({ error: 'The setup window was closed. Run python heatmap.py setup again.' }));
+  $('save').disabled = false;
+  if (r.error) { $('err').textContent = r.error; return; }
+  if (r.next.startsWith('http')) { $('saveNote').textContent = 'Opening Strava...'; location.href = r.next; }
+  else { history.replaceState(null, '', r.next); done(); }
+};
+
+function done() {
+  document.querySelectorAll('.card.step').forEach(c => c.classList.remove('show'));
+  $('save').parentElement.style.display = 'none';
+  $('s-done').classList.add('show');
+  $('stravaOk').style.display = params.get('strava') === 'ok' ? '' : 'none';
+  $('stravaSlow').style.display = S.sources.includes('strava') || checked('app').includes('strava') ? '' : 'none';
+  $('notes').innerHTML = params.getAll('note').map(n => `<p>${esc(n)}</p>`).join('');
+  const folders = Object.entries(S.apps).filter(([k, a]) => a.folder && (checked('app').includes(k) || S.sources.includes(k)));
+  $('exports').innerHTML = folders.map(([k, a]) => `<div class="card" style="background:#151515">
+      <h2>${esc(a.name)}</h2><p class="how">${esc(a.steps)}</p>
+      <div class="row">${a.url ? `<button data-page="${k}">Open the export page</button>` : ''}<button data-folder="${k}">Open the folder</button></div>
+      <p class="muted">That's all: once the file is in the folder, it's imported at the next update${$('hourly').checked ? ' (within the hour)' : ''}.</p></div>`).join('');
+  document.querySelectorAll('[data-folder]').forEach(b => b.onclick = () => api('/api/open', { source: b.dataset.folder }));
+  document.querySelectorAll('[data-page]').forEach(b => b.onclick = () => api('/api/open', { source: b.dataset.page, page: true }));
+  api('/api/build').then(poll);
+}
+async function poll() {
+  const s = await fetch('/api/status').then(r => r.json()).catch(() => null);
+  if (!s) return;
+  if (s.building || (!s.done && !s.error)) return setTimeout(poll, 1500);
+  $('buildBox').innerHTML = s.error ? `<p class="err">Something went wrong while building: ${esc(s.error)}. Your choices are saved; try <code>python heatmap.py update</code>.</p>`
+    : `<p class="ok">Your heatmap is ready.</p>` + s.log.map(l => `<p class="muted">${esc(l)}</p>`).join('');
+  $('finish').disabled = false;
+}
+$('finish').onclick = () => api('/api/finish').then(() => {
+  document.querySelector('main').innerHTML = '<h1>Done</h1><p class="sub">Your heatmap opened in a new tab. You can close this page.</p>' +
+    '<p class="muted">Change your choices any time: <code>python heatmap.py setup</code></p>';
+});
+$('back').onclick = () => { location.href = '/'; };
+load();
+</script>
+</body>
+</html>

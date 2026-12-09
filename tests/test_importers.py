@@ -112,6 +112,53 @@ class Garmin(Sandbox):
         self.assertEqual(round(r["secs"]), 1711)
         self.assertEqual(r["start"].strftime("%Y-%m-%d %H:%M"), "2020-08-13 18:04")   # local time (UTC-4)
         self.assertGreater(len(r["pts"]), 100)
+        zwift = os.path.join(d, "20210218_zwift_bike_race.fit")
+        if os.path.exists(zwift):   # virtual ride: no map track, and the real date (Zwift leaves local time empty)
+            r = garmin.read_fit(open(zwift, "rb").read())
+            self.assertEqual((r["pts"], r["start"].strftime("%Y-%m-%d")), ([], "2021-02-18"))
+
+
+class Choices(Sandbox):
+    """The sports and 'activities without GPS' picked on the welcome page."""
+    def config(self, **cfg):
+        json.dump(cfg, open(os.path.join(self.dir, "config.json"), "w"))
+
+    def test_wanted(self):
+        cfg = {"sports": ["Run", "Hike"], "no_gps": False}
+        self.assertTrue(b.wanted("TrailRun", True, cfg))
+        self.assertTrue(b.wanted("Walk", True, cfg))
+        self.assertFalse(b.wanted("Run", False, cfg))          # no GPS, not wanted
+        self.assertFalse(b.wanted("Biking", True, cfg))        # Garmin's name for cycling
+        self.assertTrue(b.wanted("Biking", True, {}))          # no choice made yet: everything
+
+    def test_importers_skip_unpicked_sports(self):
+        from datetime import datetime
+        self.config(sports=["Run"], no_gps=True)
+        out = {"meta": {}, "tracks": {}}
+        pts = [(51.5, -0.1), (51.51, -0.1)]
+        c.add(out, "a", "Run", "Running", datetime(2025, 1, 1), 1.1, 400, pts)
+        c.add(out, "b", "Ride", "Cycling", datetime(2025, 1, 2), 1.1, 200, pts)
+        c.add(out, "c", "Treadmill", "Running", datetime(2025, 1, 3), 5, 1500)
+        self.assertEqual(sorted(out["meta"]), ["a", "c"])
+
+    def test_imported_sport_kept_without_strava(self):
+        """No Strava sync: an imported swim stays a swim (it used to become 'Other')."""
+        self.config(sports=["Swim"])
+        pts = [(51.5, -0.1), (51.501, -0.1)]
+        json.dump({"meta": {"s": {"name": "Lake swim", "start": "2025-07-01T08:00:00", "sport": "Swimming", "km": 0.11,
+                                  "moving": 180, "elapsed": 180, "elev": 0, "hr": None, "gps": True, "race": False}},
+                   "tracks": {"s": {"id": "s", "name": "Lake swim", "sport": b.norm_sport("Swimming"), "date": "2025-07-01T08:00:00",
+                                    "km": 0.11, "polyline": b.encode_polyline(pts)}}},
+                  open(os.path.join(self.dir, "import-garmin.json"), "w"))
+        out = os.path.join(self.dir, "heatmap.html")
+        b.main(self.dir, out)
+        self.assertIn('"cal": "Swim"', open(out, encoding="utf-8").read())
+
+    def test_guess_sport(self):
+        line = lambda km: [(51.5, -0.1), (51.5 + km / 111.2, -0.1)]
+        self.assertEqual(c.guess_sport(line(5), 1800), "Run")      # 10 km/h
+        self.assertEqual(c.guess_sport(line(20), 2400), "Ride")    # 30 km/h
+        self.assertEqual(c.guess_sport(line(3), 3600), "Hike")     # 3 km/h
 
 
 class Build(Sandbox):

@@ -102,14 +102,42 @@ def mark_races_enabled():
     return bool(build_heatmap.load_config(HERE).get("mark_races_on_strava"))
 
 
-def setup(include_private=False):
-    """Connect to Strava. include_private: also sync activities set to 'Only You' (activity:read_all)."""
+API_SETTINGS = "https://www.strava.com/settings/api"
+API_STEPS = ("Application Name: My heatmap (any name without the word Strava). Category: Visualizer. "
+             "Website: http://localhost. Authorization Callback Domain: localhost.")
+
+
+def auth_url(client_id, include_private, redirect=f"http://localhost:{PORT}/"):
+    """Strava's 'Authorize' page. Read-only; 'Only You' activities only if include_private."""
+    return "https://www.strava.com/oauth/authorize?" + urllib.parse.urlencode({
+        "client_id": client_id, "response_type": "code", "redirect_uri": redirect, "approval_prompt": "force",
+        "scope": "read," + ("activity:read_all" if include_private else "activity:read")
+                 + (",activity:write" if mark_races_enabled() else "")})
+
+
+def connect(env, code, scope, include_private):
+    """Finish the connection after 'Authorize': store the refresh token in .env. Returns notes to show."""
+    if not code: raise ValueError("No authorization received from Strava.")
+    if "activity:read" not in scope:
+        raise ValueError("Strava did not give access to your activities: on the Authorize page, keep the activity box ticked.")
+    notes = []
+    if include_private and "activity:read_all" not in scope:
+        notes.append("Activities set to 'Only You' were not allowed: the others will sync.")
+    if mark_races_enabled() and "activity:write" not in scope:
+        notes.append("'Upload/edit activities' was not allowed, so races won't be marked on Strava (everything else works).")
+    tok = post("https://www.strava.com/oauth/token", {"client_id": env["CLIENT_ID"], "client_secret": env["CLIENT_SECRET"],
+                                                      "code": code, "grant_type": "authorization_code"})
+    env["REFRESH_TOKEN"], env["SCOPE"] = tok["refresh_token"], scope
+    write_env(env)
+    return notes
+
+
+def setup(include_private=True):
+    """Connect to Strava from the terminal (the welcome page does the same in the browser)."""
     print("Strava, step 1 of 2: create your own free Strava API app (1 minute).")
-    print("  Your browser opens https://www.strava.com/settings/api. Fill in:")
-    print("    Application Name: My heatmap   (any name without the word Strava)")
-    print("    Category: Visualizer   Website: http://localhost   Authorization Callback Domain: localhost")
+    print(f"  Your browser opens {API_SETTINGS}. Fill in:\n    {API_STEPS}")
     print("  This app is yours alone: no one else, not even the author of this project, gets your keys or data.\n")
-    webbrowser.open("https://www.strava.com/settings/api")
+    webbrowser.open(API_SETTINGS)
     env = read_env()
     env["CLIENT_ID"] = input("  Paste the Client ID (right-click or Ctrl+V, then Enter): ").strip() or env.get("CLIENT_ID", "")
     s = input("  Paste the Client Secret (right-click or Ctrl+V, then Enter): ").strip()
@@ -128,28 +156,14 @@ def setup(include_private=False):
                              f"Nothing is sent anywhere else.</p></div>".encode())
         def log_message(self, *a): pass
 
-    url = "https://www.strava.com/oauth/authorize?" + urllib.parse.urlencode({
-        "client_id": env["CLIENT_ID"], "response_type": "code", "redirect_uri": f"http://localhost:{PORT}/",
-        "approval_prompt": "force",
-        "scope": "read," + ("activity:read_all" if include_private else "activity:read")
-                 + (",activity:write" if mark_races_enabled() else "")})
     print("\nStrava, step 2 of 2: your browser opens Strava. Check what is asked (read-only access to your"
           "\n  activities), then click 'Authorize'. You can revoke it any time in Strava > Settings > My Apps.")
-    webbrowser.open(url)
+    webbrowser.open(auth_url(env["CLIENT_ID"], include_private))
     HTTPServer(("localhost", PORT), H).handle_request()
-    if not code.get("v"): sys.exit("No authorization received.")
-    if "activity:read" not in code["scope"]:
-        sys.exit("\nStrava did not give access to your activities: on the Authorize page, keep the activity box ticked. "
-                 "Run the setup again: python heatmap.py setup")
-    if include_private and "activity:read_all" not in code["scope"]:
-        print("Note: activities set to 'Only You' were not allowed, the others will sync.")
-    if mark_races_enabled() and "activity:write" not in code["scope"]:
-        print("Note: 'upload/edit activities' was not allowed, so races won't be marked on Strava (everything else works).")
-    tok = post("https://www.strava.com/oauth/token", {"client_id": env["CLIENT_ID"], "client_secret": env["CLIENT_SECRET"],
-                                                      "code": code["v"], "grant_type": "authorization_code"})
-    env["REFRESH_TOKEN"] = tok["refresh_token"]
-    env["SCOPE"] = code["scope"]
-    write_env(env)
+    try:
+        for n in connect(env, code.get("v"), code.get("scope", ""), include_private): print("Note:", n)
+    except ValueError as e:
+        sys.exit(f"\n{e} Run the setup again: python heatmap.py setup")
     print("\nConnected. Running the first sync now (can take a few runs to fetch all history)...\n")
 
 
@@ -264,13 +278,17 @@ def sync():
             acts += batch or []
             if not batch or len(batch) < 200: break
             page += 1
+        # only the sports picked in the setup (and activities without GPS only if wanted): the rest is never stored
+        cfg = build_heatmap.load_config(HERE)
+        acts = [a for a in acts if build_heatmap.wanted(a.get("sport_type") or a.get("type"),
+                                                        (a.get("map") or {}).get("summary_polyline"), cfg)]
         # full list received: forget activities deleted on Strava (the builder hides them too)
         ids = {str(a["id"]) for a in acts}
         gone = [i for i in store["tracks"] if i not in ids]
         for i in gone: del store["tracks"][i]
         deleted = set(store.get("all_ids", [])) - ids
         if gone or deleted:
-            new += 1; log(f"{len(deleted | set(gone))} activities deleted on Strava, removed from the map.")
+            new += 1; log(f"{len(deleted | set(gone))} activities deleted on Strava or unticked in the setup, removed.")
         store["all_ids"] = sorted(ids)
         # basic stats for every activity (from the list above: no extra API calls)
         meta = {str(a["id"]): {"name": a.get("name", ""), "start": a.get("start_date_local", "")[:16],

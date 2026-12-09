@@ -1,7 +1,8 @@
 """heatmap: one command for everything.
 
     python heatmap.py            first time: the setup; after that: update and open the map
-    python heatmap.py setup      choose your apps (Strava, Garmin, Apple Health, Samsung Health, files)
+    python heatmap.py setup      choose your apps and sports, on a page in your browser
+    python heatmap.py setup --terminal   the same questions in the terminal (no browser needed)
     python heatmap.py update     sync Strava, import new exports, rebuild heatmap.html (the hourly job runs this)
     python heatmap.py open       open your heatmap
     python heatmap.py demo       try it with fake data
@@ -73,6 +74,12 @@ def ask(question, default=True):
 
 
 def setup():
+    """The welcome page in the browser (welcome.py)."""
+    import welcome
+    welcome.run()
+
+
+def setup_terminal():
     print("\nheatmap setup\n")
     print(PRIVACY)
     keys = list(SOURCES)
@@ -80,14 +87,22 @@ def setup():
         print(f"  {i}. {SOURCES[k]['name']}")
     picked = input("\nWhich apps do you use? Type the numbers, e.g. 1 3 (Enter = 1): ").replace(",", " ").split() or ["1"]
     chosen = [keys[int(x) - 1] for x in picked if x.isdigit() and 1 <= int(x) <= len(keys)]
+    groups = list(build_heatmap.SPORT_GROUPS)
+    print("\nWhich sports do you do? Only these are downloaded and shown.")
+    for i, k in enumerate(groups, 1):
+        print(f"  {i}. {build_heatmap.SPORT_GROUPS[k]}")
+    picked = input("Type the numbers (Enter = all): ").replace(",", " ").split()
+    sports = [groups[int(x) - 1] for x in picked if x.isdigit() and 1 <= int(x) <= len(groups)] or groups
+    no_gps = ask("Include activities without GPS (treadmill, indoor bike, pool, gym, manual entries) in your calendar and totals?")
     cfg = load_config()
-    cfg["sources"] = chosen
-    save_config(cfg)
+    cfg.update(sources=chosen, sports=sports, no_gps=no_gps)
     import strava_sync
     if "strava" in chosen:
         print()
-        private = ask("Include Strava activities you set to 'Only You'? They stay on this computer too.", False)
-        strava_sync.setup(include_private=private)
+        cfg["strava_private"] = ask("Include Strava activities you set to 'Only You'? They stay on this computer too.")
+    save_config(cfg)
+    if "strava" in chosen:
+        strava_sync.setup(include_private=cfg["strava_private"])
     for k in chosen:
         src = SOURCES[k]
         if "folder" not in src: continue
@@ -98,8 +113,9 @@ def setup():
         open_path(folder)
         print("  That's all: it's imported automatically at the next update.")
     print()
-    if ask("Update your heatmap every hour in the background (recommended)?"):
-        strava_sync.schedule()
+    cfg["hourly"] = ask("Update your heatmap every hour in the background (recommended)?")
+    save_config(cfg)
+    if cfg["hourly"]: strava_sync.schedule()
     update()
     open_heatmap()
     print("\nDone. Run `python heatmap.py setup` again any time to add an app.")
@@ -171,7 +187,7 @@ def disconnect():
 
 def main(argv):
     cmd = argv[0] if argv else ("open" if os.path.exists(CONFIG) else "setup")
-    if cmd == "setup": setup()
+    if cmd == "setup": setup_terminal() if "--terminal" in argv else setup()
     elif cmd == "update":
         update()
         if "--open" in argv: open_heatmap()

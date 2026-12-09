@@ -8,6 +8,10 @@
     the optional "mark races" feature). Your keys are saved only in the `.env` file on your computer.
   - **Garmin, Apple Health, Samsung Health, GPX/TCX/FIT files**: from the export files you drop in the
     `add-...` folders. They are read on your computer and never uploaded.
+- Only the sports you pick in the setup are downloaded or imported; the rest is never stored.
+  Strava activities set to "Only You" are included unless you untick it: they stay on your computer like the rest.
+- The setup page (`python heatmap.py setup`) is served by a small program on your computer
+  (`http://localhost:8766`), reachable only from this computer, and it closes when you finish.
 - It builds one file, `heatmap.html`, on your computer, and opens it in your browser.
 
 ## What it never does

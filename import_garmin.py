@@ -36,7 +36,7 @@ def files():
 def read_fit(data):
     """GPS points + summary of one .fit activity file. Needs fitdecode."""
     import fitdecode
-    pts, info, offset = [], {}, None
+    pts, info, offset, first_time = [], {}, None, None
     k = 180 / 2 ** 31
     with fitdecode.FitReader(io.BytesIO(data)) as fr:
         for fm in fr:
@@ -44,18 +44,26 @@ def read_fit(data):
             val = lambda f: fm.get_value(f) if fm.has_field(f) else None
             if fm.name == "file_id" and val("type") not in (None, "activity", 4):
                 return None                              # settings, workouts, courses...: not an activity
-            if fm.name == "record" and val("position_lat") is not None and val("position_long") is not None:
-                pts.append((val("position_lat") * k, val("position_long") * k))
+            if fm.name == "record":
+                if first_time is None and isinstance(val("timestamp"), datetime): first_time = val("timestamp")
+                if val("position_lat") is not None and val("position_long") is not None:
+                    pts.append((val("position_lat") * k, val("position_long") * k))
             elif fm.name == "session" and "start" not in info:
                 info = {"sport": str(val("sport") or ""), "start": val("start_time"), "km": (val("total_distance") or 0) / 1000,
-                        "secs": val("total_timer_time") or 0, "elev": val("total_ascent") or 0, "hr": val("avg_heart_rate")}
+                        "secs": val("total_timer_time") or 0, "elev": val("total_ascent") or 0, "hr": val("avg_heart_rate"),
+                        "virtual": "virtual" in str(val("sub_sport") or "") or "indoor" in str(val("sub_sport") or "")}
             elif fm.name == "activity" and val("local_timestamp") and val("timestamp"):
                 lt, ts = val("local_timestamp"), val("timestamp")    # local time - UTC = time zone offset
                 lt = lt if isinstance(lt, datetime) else datetime(1989, 12, 31) + timedelta(seconds=lt)
-                offset = lt.replace(tzinfo=None) - ts.replace(tzinfo=None)
-    if not info.get("start"): return None
-    info["start"] = info["start"].replace(tzinfo=None) + (offset or timedelta(0))
-    info["pts"] = pts
+                off = lt.replace(tzinfo=None) - ts.replace(tzinfo=None)
+                if abs(off) <= timedelta(hours=14): offset = off   # some apps leave local time empty (1989)
+    if not info: return None
+    start = info.get("start")
+    if not isinstance(start, datetime) or start.year < 2000: start = first_time   # some apps (Zwift) leave it empty
+    if not isinstance(start, datetime): return None
+    info["start"] = start.replace(tzinfo=None) + (offset or timedelta(0))
+    # virtual rides/runs (Zwift, MyWhoosh...) have made-up coordinates in a game world: no map track
+    info["pts"] = [] if info.pop("virtual") else pts
     return info
 
 
@@ -92,7 +100,7 @@ def main():
             print(f"Skipped {os.path.basename(name)} ({e.__class__.__name__})"); continue
         if not info: continue
         if info["sport"] and not any(s in info["sport"].lower() for s in SPORTS): continue   # yoga, strength...
-        info["sport"] = info["sport"] or ("Other" if info["pts"] else "")
+        info["sport"] = info["sport"] or c.guess_sport(info["pts"], info["secs"])
         if not info["sport"]: continue
         if c.overlaps(info["start"], info["secs"], spans): skipped += 1; continue
         n += 1
