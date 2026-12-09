@@ -37,7 +37,7 @@ Details: [PRIVACY.md](PRIVACY.md). The code is short and open: you can check all
 
 ## Install
 
-1. Install [Python](https://www.python.org/downloads/) 3.9 or newer (on Windows, tick "Add Python to PATH").
+1. Install [Python](https://www.python.org/downloads/) 3.10 or newer (on Windows, tick "Add Python to PATH").
 2. Download this project (green **Code** button > **Download ZIP**) and unzip it.
 3. Run the setup, in a terminal opened in that folder (on Windows you can double-click `setup.bat`):
    ```
