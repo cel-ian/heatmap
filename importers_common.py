@@ -12,6 +12,12 @@ import build_heatmap as b
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 
+def junk(name):
+    """Hidden files a Mac adds to zips (__MACOSX/, ._name): not real data."""
+    parts = name.replace("\\", "/").split("/")
+    return "__MACOSX" in parts or parts[-1].startswith("._")
+
+
 def strava_spans():
     """(start, end) of every synced Strava activity, to skip workouts that are already there."""
     path = os.path.join(HERE, "tracks-synced.json")
@@ -46,4 +52,4 @@ def add(out, aid, name, sport, start, km, secs, pts=(), elev=0, hr=None, source=
 def save(out, filename, label, skipped):
     json.dump(out, open(os.path.join(HERE, filename), "w", encoding="utf-8"), ensure_ascii=False)
     print(f"{label}: {len(out['meta'])} workouts imported ({len(out['tracks'])} with GPS), "
-          f"{skipped} skipped because they are already on Strava. Now run build_heatmap.py.")
+          f"{skipped} skipped because they are already on Strava.")

@@ -7,6 +7,7 @@ samsung.json
 import-*.json
 manual-additions.json
 config.json
+.import-state.json
 heatmap.html
 sync.log
 add-tracks/

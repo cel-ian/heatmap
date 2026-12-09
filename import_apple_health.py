@@ -26,10 +26,11 @@ def open_export():
     zips = sorted(glob.glob(os.path.join(FOLDER, "*.zip")))
     if zips:
         z = zipfile.ZipFile(zips[-1])
-        names = z.namelist()
+        names = [n for n in z.namelist() if not c.junk(n)]
         return (lambda n: z.open(n)), names
     root = FOLDER
-    names = [os.path.relpath(p, root).replace(os.sep, "/") for p in glob.glob(os.path.join(root, "**", "*"), recursive=True)]
+    names = [n for n in (os.path.relpath(p, root).replace(os.sep, "/") for p in glob.glob(os.path.join(root, "**", "*"), recursive=True))
+             if not c.junk(n)]
     return (lambda n: open(os.path.join(root, n), "rb")), names
 
 
@@ -48,6 +49,27 @@ def route_points(opener, names, path):
     return pts
 
 
+def xml_events(f):
+    """Stream (event, element) from export.xml, skipping its <!DOCTYPE ...]> header:
+    since iOS 14 Apple writes a malformed header that strict XML parsers reject."""
+    parser = ET.XMLPullParser(events=("start", "end"))
+    head = b""
+    while True:                                   # read until the end of the header
+        chunk = f.read(1 << 16)
+        head += chunk
+        start = head.find(b"<!DOCTYPE")
+        end = head.find(b"]>", start) if start >= 0 else -1
+        if start < 0 and b"<HealthData" in head or end >= 0 or not chunk: break
+    if start >= 0 and end >= 0: head = head[:start] + head[end + 2:]
+    parser.feed(head)
+    yield from parser.read_events()
+    while chunk := f.read(1 << 20):
+        parser.feed(chunk)
+        yield from parser.read_events()
+    parser.close()
+    yield from parser.read_events()
+
+
 def main():
     if not os.path.isdir(FOLDER) or not os.listdir(FOLDER):
         os.makedirs(FOLDER, exist_ok=True)
@@ -59,7 +81,7 @@ def main():
     with opener(xml_name) as f:
         # the file can be several GB: read it piece by piece and forget each top-level entry once done
         depth, root = 0, None
-        for event, el in ET.iterparse(f, events=("start", "end")):
+        for event, el in xml_events(f):
             if event == "start":
                 if root is None: root = el
                 depth += 1; continue

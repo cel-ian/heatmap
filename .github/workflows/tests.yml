@@ -1,0 +1,32 @@
+# Runs the tests on real Linux, macOS and Windows machines (free on GitHub) at every push.
+# HEATMAP_REAL_SCHEDULE=1: also installs the real hourly job (cron / launchd / Task Scheduler),
+# checks it, then removes it.
+name: tests
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        python: ["3.9", "3.13"]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: pip install fitdecode
+      - name: Download real public sample files (Garmin watch FIT file)
+        shell: bash
+        run: |
+          mkdir -p samples
+          curl -sSfL -o samples/20200813_run_garmin_fenix_6.fit https://raw.githubusercontent.com/msimms/TestFilesForFitnessApps/master/fit/20200813_run_garmin_fenix_6.fit
+      - run: python -m unittest discover -s tests -v
+        env:
+          HEATMAP_REAL_SCHEDULE: "1"
+          HEATMAP_SAMPLES: samples
+          HEATMAP_NO_OPEN: "1"
+      - run: python build_heatmap.py --demo

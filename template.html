@@ -141,6 +141,12 @@
   .leaflet-container a.leaflet-popup-close-button { color: #888; }
   .leaflet-control-attribution { background: rgba(20,20,20,.7) !important; color: #888; font-size: 10px; }
   .leaflet-control-attribution a { color: #aaa; }
+  .private { margin: 2px 0 4px; padding: 3px 8px; border: 1px solid #2f4a35; background: #18241b; color: #8fd19e;
+             border-radius: 999px; font: inherit; font-size: 11.5px; cursor: pointer; }
+  .private:hover { border-color: #8fd19e; }
+  .privinfo { display: none; font-size: 12px; color: #aaa; line-height: 1.5; background: #1c1c1c; border-radius: 8px; padding: 8px 10px; margin: 6px 0; }
+  .privinfo.on { display: block; }
+  .privinfo a { color: #fc5200; } .privinfo code { color: #ddd; font-size: 11px; }
 </style>
 </head>
 <body>
@@ -183,6 +189,16 @@
   <button class="hide" title="Collapse">–</button>
   <h1>Heatmap</h1>
   <div class="sub">Updated __BUILT__</div>
+  <button class="private" id="privBtn" title="Where is my data?">&#128274; Private: stored only on this computer</button>
+  <div class="privinfo" id="privInfo">
+    This map is a single file on your computer. It has no account, no server and no tracking.<br>
+    Your activities come straight from your own apps (Strava with read-only access you can revoke,
+    or export files you dropped in a folder). They are never uploaded anywhere.<br>
+    The only thing loaded from the internet is the map background (Esri tiles); the tile server
+    sees which map area is displayed, like any online map.<br>
+    <a href="https://github.com/cel-ian/heatmap#privacy" target="_blank" rel="noopener">How it works</a> ·
+    remove everything: <code>python heatmap.py disconnect</code>
+  </div>
   <div class="stats">
     <div><b id="n">0</b><span>activities</span></div>
     <div><b id="km">0</b><span>km</span></div>
@@ -235,6 +251,8 @@ function decode(str) {
 
 const map = L.map('map', { preferCanvas: true, zoomControl: false });
 map.attributionControl.setPrefix('<a href="https://leafletjs.com">Leaflet</a>');   // tile credits are required by the providers
+// Strava's API rules ask apps showing Strava data to say so (a 'Compatible with Strava' mark)
+if (ACTS.some(a => !a.source)) map.attributionControl.addAttribution('Compatible with <a href="https://www.strava.com" target="_blank" rel="noopener">Strava</a>');
 L.control.zoom({ position: 'bottomright' }).addTo(map);
 // Free map backgrounds, no API key needed
 const esri = 'Tiles &copy; Esri, HERE, Garmin, &copy; OpenStreetMap contributors';
@@ -458,6 +476,7 @@ function renderUI() {
   });
 }
 
+document.getElementById('privBtn').onclick = () => document.getElementById('privInfo').classList.toggle('on');
 document.querySelectorAll('.panel .hide').forEach(btn => btn.onclick = () => {
   const p = btn.parentElement;
   p.classList.toggle('collapsed');

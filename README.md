@@ -1,100 +1,108 @@
 # heatmap
 
-A private heatmap of all your runs, rides and hikes, built from your own data and kept on
-your own computer. One HTML page, no server, no account, no tracking.
-Works with Strava (automatic hourly sync), Garmin, Apple Health, Samsung Health and any GPX/TCX/FIT file.
+[![tests](https://github.com/cel-ian/heatmap/actions/workflows/tests.yml/badge.svg)](https://github.com/cel-ian/heatmap/actions/workflows/tests.yml)
 
-**[Live demo with fake data](https://USERNAME.github.io/heatmap/)** <!-- TODO: real link once published -->
+A heatmap of all your runs, rides and hikes, with a calendar, personal records and a yearly
+recap. **It runs on your computer and your data never leaves it**: no account, no server, no tracking.
 
-![Screenshot](docs/screenshot.png)
-<!-- TODO: screenshot of the demo (fake data), never of your own heatmap -->
+Works with **Strava** (automatic hourly sync), **Garmin Connect**, **Apple Health**,
+**Samsung Health** and any **GPX / TCX / FIT** file (Coros, Polar, Suunto, Wahoo, Komoot...).
+
+**[Try the live demo](https://cel-ian.github.io/heatmap/)** (made-up data, nothing to install)
+
+![The heatmap demo, with made-up data](docs/screenshot.png)
 
 ## Features
 
 - **Map**: glow heatmap of every GPS track (brighter = more passes) or plain lines, 3 map styles,
-  filters by sport and year, "Go to" shortcuts for your places, stats panel
-- **Calendar**: every activity of the year, with or without GPS, sized by distance
-- **Records**: best times (400 m to marathon), progression chart, races; GPS glitches are set aside
-- **Year in review**: km, hours, climbing, active days, best month and week, new places and countries
+  filters by sport and year, shortcuts to your places, stats panel
+- **Calendar**: every activity of the year, with or without GPS
+- **Records**: best times from 400 m to the marathon, progress chart, races; GPS glitches are set aside
+- **Year in review**: distance, hours, climbing, active days, best month and week, new places and countries
 - **Duplicates handled**: the same run recorded by a watch and a phone counts once
-- **Works offline** except for the map background; nothing is sent anywhere but Strava and the map tile server
 
-## Try it
+## Your data stays yours
 
-Needs Python 3.9+ (no extra packages for the demo).
+- Everything happens on your computer. The map is one file, `heatmap.html`.
+- Strava sends your activities **directly to your computer**, through your own free Strava API app,
+  with **read-only** access that you can revoke any time.
+- Exports from other apps are read from a folder on your computer, never uploaded.
+- The only other connection is the map background (Esri tiles), like any online map.
+- Remove everything with one command: `python heatmap.py disconnect`.
+
+Details: [PRIVACY.md](PRIVACY.md). The code is short and open: you can check all of this yourself.
+
+## Install
+
+1. Install [Python](https://www.python.org/downloads/) 3.9 or newer (on Windows, tick "Add Python to PATH").
+2. Download this project (green **Code** button > **Download ZIP**) and unzip it.
+3. Run the setup, in a terminal opened in that folder (on Windows you can double-click `setup.bat`):
+   ```
+   python heatmap.py setup
+   ```
+   Pick the apps you use. For each one, the setup tells you the 1 or 2 steps to do:
+
+   | App | What you do once |
+   |---|---|
+   | Strava | Create your own free API app (the setup opens the page and tells you what to fill in), then click Authorize. After that it syncs every hour by itself. |
+   | Garmin Connect | Request your data export on garmin.com (the setup opens the page), then drop the zip Garmin emails you in the folder that opens. |
+   | Apple Health | On the iPhone: Health > your picture > Export All Health Data. Drop export.zip in the folder that opens. |
+   | Samsung Health | Settings > Download personal data. Drop the folder in the folder that opens. |
+   | GPX / TCX / FIT files | Drop them in the folder that opens. |
+
+   Dropped files are imported automatically at the next update. Activities already on Strava are not counted twice.
+   For Garmin `.fit` files, also run `pip install fitdecode` once.
+
+The setup can update your heatmap every hour in the background (Task Scheduler on Windows,
+launchd on macOS, cron on Linux).
+
+## Everyday use
 
 ```
-python build_heatmap.py --demo --open
+python heatmap.py            # open your heatmap
+python heatmap.py update     # sync and rebuild now (Windows: double-click update.bat)
+python heatmap.py setup      # add another app
+python heatmap.py demo       # the demo with made-up data
+python heatmap.py disconnect # stop, revoke Strava, delete your data if you want
 ```
-This builds `docs/index.html` with random activities around a demo city and opens it.
 
-## Use it with your own data
+Optional settings: copy `config.example.json` to `config.json` (your places, countries, start view),
+and `manual-additions.example.json` to `manual-additions.json` (routes redrawn by hand, pins for
+activities without GPS, official race times).
 
-### Strava (automatic)
-1. Create a free Strava API app at https://www.strava.com/settings/api
-   (Category: Visualizer, Website: `http://localhost`, Authorization Callback Domain: `localhost`).
-2. Run the setup once:
-   ```
-   python strava_sync.py --setup
-   ```
-   (On Windows you can double-click `setup-sync.bat`.) It asks for the Client ID and Secret,
-   opens Strava to authorize, keeps the keys in `.env`, schedules an hourly sync
-   (Task Scheduler on Windows, launchd on macOS, cron on Linux) and opens your `heatmap.html`.
-3. Stop the hourly sync any time: `python strava_sync.py --unschedule`.
-
-The first sync can take a few hours to fetch your whole history: Strava allows 100 requests per
+The first Strava sync can take a few hours for a long history: Strava allows 100 requests per
 15 minutes and 1000 per day, so the sync pauses at the limit and continues the next hour.
 
-By default the app only **reads** your Strava data. With `"mark_races_on_strava": true` in
-`config.json` (then run the setup again), the sync also sets the "Race" flag on your runs that
-look like races. That needs write access to your Strava account.
+## Sharing
 
-### Other apps (export files)
+Your `heatmap.html` contains all your GPS tracks, so it shows where you live and train.
+**Don't publish it.** Hide your home with Strava's privacy zones, and share the demo to show the app.
 
-| App | How to export | Put it in | Then run |
-|---|---|---|---|
-| Garmin Connect | garmin.com/account/datamanagement > Export Your Data | `add-garmin/` | `pip install fitdecode`, then `python import_garmin.py` |
-| Apple Health | Health app > profile picture > Export All Health Data | `add-apple/` | `python import_apple_health.py` |
-| Samsung Health | Samsung Health > Settings > Download personal data | `add-samsung/` | `python import_samsung.py` |
-| Any GPX / TCX / FIT file (Coros, Polar, Suunto...) | from the app or website | `add-tracks/` | nothing, it's read on every build |
+## Strava
 
-Workouts that are already on Strava are skipped. Then rebuild: `python build_heatmap.py --open`
-(or double-click `update-heatmap.bat` on Windows).
+This project uses the Strava API and is not made or endorsed by Strava. Strava's
+[API agreement](https://www.strava.com/legal/api) allows this kind of personal use with your own API app:
+your data is only shown to you. Anything multi-user (hosting it for other people) needs Strava's approval.
+Strava access is read-only unless you set `"mark_races_on_strava": true` in `config.json`.
 
-### Optional settings
-- `config.example.json` -> copy to `config.json`: your places ("Go to" shortcuts), countries, start view.
-- `manual-additions.example.json` -> copy to `manual-additions.json`: routes redrawn by hand,
-  pins for activities without GPS (e.g. ski days), official race times, duplicate overrides.
+## For developers
 
-## Privacy
-
-Your heatmap shows where you live, train and travel.
-- **Hide your home**: use privacy zones in Strava, and don't share screenshots zoomed in on your street.
-- **Never publish your `heatmap.html`**: it contains all your GPS tracks. Share the demo instead.
-- Your data and keys (`.env`, `tracks-*.json`, `import-*.json`, `samsung.json`, `config.json`,
-  `manual-additions.json`, `heatmap.html`, `sync.log`, the `add-*/` folders) are in `.gitignore`. Keep it that way.
-
-## Strava API terms
-
-This project uses the Strava API but is not made or endorsed by Strava. Strava's API agreement
-allows this kind of personal, single-user use with your own API app. Anything multi-user
-(hosting it for other people, a public service) needs Strava's review and approval.
-Check the current terms: https://www.strava.com/legal/api
-
-## Files
+```
+python -m unittest discover -s tests
+```
+The tests run on Windows, macOS and Linux in GitHub Actions, including installing and removing
+the real hourly job on each system, and importing a real Garmin watch file.
 
 | File | What it does |
 |---|---|
-| `strava_sync.py` | Setup, hourly sync with the Strava API, scheduling on Windows/macOS/Linux |
-| `build_heatmap.py` | Merges every source, removes duplicates, writes `heatmap.html` from `template.html` |
+| `heatmap.py` | The command: setup wizard, update, open, demo, disconnect |
+| `strava_sync.py` | Strava connection, hourly sync, scheduling on Windows/macOS/Linux |
+| `build_heatmap.py` | Merges every source, removes duplicates, writes `heatmap.html` |
 | `template.html` | The whole app: Leaflet map, calendar, records, year in review |
-| `import_garmin.py`, `import_apple_health.py`, `import_samsung.py` | Importers for app exports |
-| `importers_common.py` | Shared code for the importers |
-| `make_demo_data.py` | Fake data for the demo |
-| `docs/` | The live demo (GitHub Pages) |
+| `import_garmin.py`, `import_apple_health.py`, `import_samsung.py`, `importers_common.py` | Importers for app exports |
+| `make_demo_data.py`, `docs/` | The demo (published with GitHub Pages) |
 | `lib/` | Leaflet 1.9.4, bundled so the page works offline except for map tiles |
-| `app-logo.svg`, `heatmap-pin.ico` | App icons (e.g. for a desktop shortcut to `heatmap.html`) |
 
 ## License
 
-MIT (see `LICENSE`). Leaflet is BSD-2. Map tiles by Esri (attribution in the page).
+MIT, see [LICENSE](LICENSE). Leaflet is BSD-2. Map tiles by Esri.

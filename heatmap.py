@@ -1,0 +1,188 @@
+"""heatmap: one command for everything.
+
+    python heatmap.py            first time: the setup; after that: update and open the map
+    python heatmap.py setup      choose your apps (Strava, Garmin, Apple Health, Samsung Health, files)
+    python heatmap.py update     sync Strava, import new exports, rebuild heatmap.html (the hourly job runs this)
+    python heatmap.py open       open your heatmap
+    python heatmap.py demo       try it with fake data
+    python heatmap.py disconnect stop the hourly job, revoke Strava, and (if you want) delete all your data
+
+Everything stays on this computer. Nothing is sent anywhere except to Strava (to fetch your
+own activities, if you connect it) and to the map server (for the map background).
+"""
+import glob, json, os, platform, subprocess, sys, webbrowser
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import build_heatmap  # noqa: E402
+
+CONFIG = os.path.join(HERE, "config.json")
+STATE = os.path.join(HERE, ".import-state.json")   # which export files were already imported
+
+# Apps you can connect. "folder" ones: export your data from the app, drop the file in the folder:
+# the next update (hourly, or `python heatmap.py update`) imports it by itself.
+SOURCES = {
+    "strava": {"name": "Strava", "how": "automatic: connects once, then syncs every hour"},
+    "garmin": {"name": "Garmin Connect", "folder": "add-garmin", "module": "import_garmin",
+               "url": "https://www.garmin.com/account/datamanagement/exportdata/",
+               "steps": "Click 'Request Data Export'. Garmin emails you a link (can take a few days). "
+                        "Download the zip and drop it in the folder that opens."},
+    "apple": {"name": "Apple Health (iPhone, Apple Watch)", "folder": "add-apple", "module": "import_apple_health",
+              "steps": "On your iPhone: Health app > your picture (top right) > Export All Health Data. "
+                       "Send export.zip to this computer (AirDrop, email, cloud) and drop it in the folder that opens."},
+    "samsung": {"name": "Samsung Health", "folder": "add-samsung", "module": "import_samsung",
+                "steps": "In Samsung Health: menu > Settings > Download personal data. Copy the "
+                         "samsunghealth_... folder to this computer and drop it in the folder that opens."},
+    "files": {"name": "GPX / TCX / FIT files (Coros, Polar, Suunto, Wahoo, Komoot...)", "folder": "add-tracks",
+              "steps": "Export activities as GPX, TCX or FIT from your app and drop them in the folder that opens."},
+}
+
+PRIVACY = """\
+  Your data stays on this computer.
+  - No account, no server, no tracking. The map is one file: heatmap.html.
+  - Strava sends your activities directly to this computer, through your own free
+    Strava API app. Read-only by default. You can revoke it any time.
+  - Exports from other apps are read from the folders on this computer, nowhere else.
+  - The code is open source: anyone can check exactly what it does.
+  - To remove everything: python heatmap.py disconnect
+"""
+
+
+def load_config():
+    return json.load(open(CONFIG, encoding="utf-8")) if os.path.exists(CONFIG) else {}
+
+
+def save_config(cfg):
+    with open(CONFIG, "w", encoding="utf-8") as f: json.dump(cfg, f, ensure_ascii=False, indent=2)
+
+
+def open_path(path):
+    """Open a file or folder in the system's file explorer / browser."""
+    if os.environ.get("HEATMAP_NO_OPEN"): return      # tests and CI: don't pop up windows
+    try:
+        if platform.system() == "Windows": os.startfile(path)
+        elif platform.system() == "Darwin": subprocess.run(["open", path])
+        else: subprocess.run(["xdg-open", path])
+    except Exception:
+        print(f"  Open this yourself: {path}")
+
+
+def ask(question, default=True):
+    ans = input(f"{question} [{'Y/n' if default else 'y/N'}] ").strip().lower()
+    return default if not ans else ans.startswith("y")
+
+
+def setup():
+    print("\nheatmap setup\n")
+    print(PRIVACY)
+    keys = list(SOURCES)
+    for i, k in enumerate(keys, 1):
+        print(f"  {i}. {SOURCES[k]['name']}")
+    picked = input("\nWhich apps do you use? Type the numbers, e.g. 1 3 (Enter = 1): ").replace(",", " ").split() or ["1"]
+    chosen = [keys[int(x) - 1] for x in picked if x.isdigit() and 1 <= int(x) <= len(keys)]
+    cfg = load_config()
+    cfg["sources"] = chosen
+    save_config(cfg)
+    import strava_sync
+    if "strava" in chosen:
+        print()
+        private = ask("Include Strava activities you set to 'Only You'? They stay on this computer too.", False)
+        strava_sync.setup(include_private=private)
+    for k in chosen:
+        src = SOURCES[k]
+        if "folder" not in src: continue
+        folder = os.path.join(HERE, src["folder"])
+        os.makedirs(folder, exist_ok=True)
+        print(f"\n{src['name']}: {src['steps']}")
+        if src.get("url") and not os.environ.get("HEATMAP_NO_OPEN"): webbrowser.open(src["url"])
+        open_path(folder)
+        print("  That's all: it's imported automatically at the next update.")
+    print()
+    if ask("Update your heatmap every hour in the background (recommended)?"):
+        strava_sync.schedule()
+    update()
+    open_heatmap()
+    print("\nDone. Run `python heatmap.py setup` again any time to add an app.")
+
+
+def fingerprint(folder):
+    """Names, sizes and dates of the files in a folder: changes when a new export is dropped."""
+    out = []
+    for p in sorted(glob.glob(os.path.join(folder, "**", "*"), recursive=True)):
+        if os.path.isfile(p):
+            st = os.stat(p); out.append(f"{os.path.relpath(p, folder)}|{st.st_size}|{int(st.st_mtime)}")
+    return out
+
+
+def import_new_exports():
+    """Run an app's importer when its folder has new files."""
+    import importlib
+    state = json.load(open(STATE, encoding="utf-8")) if os.path.exists(STATE) else {}
+    for k, src in SOURCES.items():
+        if "module" not in src: continue
+        folder = os.path.join(HERE, src["folder"])
+        fp = fingerprint(folder) if os.path.isdir(folder) else []
+        if not fp or state.get(k) == fp: continue
+        print(f"New {src['name']} export found, importing...")
+        try:
+            importlib.import_module(src["module"]).main()
+            state[k] = fp
+        except SystemExit as e:
+            print(f"  {e}")
+        except Exception as e:
+            print(f"  Could not import {src['name']} ({e.__class__.__name__}: {e}). The file may be incomplete.")
+    with open(STATE, "w", encoding="utf-8") as f: json.dump(state, f)
+
+
+def update():
+    import strava_sync
+    if strava_sync.read_env().get("REFRESH_TOKEN"):
+        try: strava_sync.sync()
+        except Exception as e: strava_sync.log(f"Strava sync failed: {e.__class__.__name__}: {e}")
+    import_new_exports()
+    build_heatmap.main()
+
+
+def open_heatmap():
+    if not os.path.exists(build_heatmap.OUT): update()
+    open_path(build_heatmap.OUT)
+
+
+def disconnect():
+    import strava_sync
+    print(PRIVACY)
+    strava_sync.unschedule()
+    strava_sync.disconnect()
+    data = [p for p in glob.glob(os.path.join(HERE, "*")) if os.path.basename(p) in (
+        "heatmap.html", "sync.log", "samsung.json", "manual-additions.json", "config.json", ".import-state.json")
+        or os.path.basename(p).startswith(("tracks-", "import-")) and p.endswith(".json")]
+    data += [os.path.join(HERE, s["folder"]) for s in SOURCES.values() if "folder" in s and os.path.isdir(os.path.join(HERE, s["folder"]))]
+    if not data:
+        print("No data files left."); return
+    print("Your data files on this computer:\n  " + "\n  ".join(os.path.relpath(p, HERE) for p in data))
+    if ask("Delete them all now? This cannot be undone.", False):
+        import shutil
+        for p in data:
+            shutil.rmtree(p) if os.path.isdir(p) else os.remove(p)
+        print("Deleted. The app itself is still here; you can delete this folder too.")
+    else:
+        print("Kept. Delete them yourself whenever you want.")
+
+
+def main(argv):
+    cmd = argv[0] if argv else ("open" if os.path.exists(CONFIG) else "setup")
+    if cmd == "setup": setup()
+    elif cmd == "update":
+        update()
+        if "--open" in argv: open_heatmap()
+    elif cmd == "open": open_heatmap()
+    elif cmd == "demo": subprocess.run([sys.executable, os.path.join(HERE, "build_heatmap.py"), "--demo", "--open"])
+    elif cmd == "disconnect": disconnect()
+    elif cmd == "unschedule":
+        import strava_sync; strava_sync.unschedule()
+    else:
+        print(__doc__)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

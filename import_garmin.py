@@ -23,11 +23,12 @@ def files():
     """Yield (name, bytes) for every file in add-garmin/, opening zips inside zips."""
     def walk_zip(z, prefix):
         for n in z.namelist():
+            if n.endswith("/") or c.junk(n): continue
             data = z.read(n)
             if n.lower().endswith(".zip"): yield from walk_zip(zipfile.ZipFile(io.BytesIO(data)), prefix + n + "/")
             else: yield prefix + n, data
     for path in glob.glob(os.path.join(FOLDER, "**", "*"), recursive=True):
-        if os.path.isdir(path): continue
+        if os.path.isdir(path) or c.junk(path): continue
         if path.lower().endswith(".zip"): yield from walk_zip(zipfile.ZipFile(path), "")
         else: yield path, open(path, "rb").read()
 
@@ -41,6 +42,8 @@ def read_fit(data):
         for fm in fr:
             if not isinstance(fm, fitdecode.FitDataMessage): continue
             val = lambda f: fm.get_value(f) if fm.has_field(f) else None
+            if fm.name == "file_id" and val("type") not in (None, "activity", 4):
+                return None                              # settings, workouts, courses...: not an activity
             if fm.name == "record" and val("position_lat") is not None and val("position_long") is not None:
                 pts.append((val("position_lat") * k, val("position_long") * k))
             elif fm.name == "session" and "start" not in info:
@@ -48,7 +51,8 @@ def read_fit(data):
                         "secs": val("total_timer_time") or 0, "elev": val("total_ascent") or 0, "hr": val("avg_heart_rate")}
             elif fm.name == "activity" and val("local_timestamp") and val("timestamp"):
                 lt, ts = val("local_timestamp"), val("timestamp")    # local time - UTC = time zone offset
-                offset = (lt if isinstance(lt, datetime) else datetime(1989, 12, 31) + timedelta(seconds=lt)) - ts.replace(tzinfo=None)
+                lt = lt if isinstance(lt, datetime) else datetime(1989, 12, 31) + timedelta(seconds=lt)
+                offset = lt.replace(tzinfo=None) - ts.replace(tzinfo=None)
     if not info.get("start"): return None
     info["start"] = info["start"].replace(tzinfo=None) + (offset or timedelta(0))
     info["pts"] = pts
@@ -63,8 +67,12 @@ def main():
     except ImportError: fitdecode = None; print("Note: `pip install fitdecode` to read .fit files (most Garmin activities).")
     spans, out, skipped, n, summaries, no_fit = c.strava_spans(), {"meta": {}, "tracks": {}}, 0, 0, [], 0
     done = []   # spans imported from files, so the summaries don't add them twice
+    seen = set()   # Garmin exports can hold the same file twice
     for name, data in files():
         low = name.lower()
+        h = hash(data)
+        if h in seen: continue
+        seen.add(h)
         try:
             if low.endswith((".fit", ".fit.gz")):
                 if not fitdecode: no_fit += 1; continue
@@ -82,7 +90,10 @@ def main():
                 continue
         except Exception as e:
             print(f"Skipped {os.path.basename(name)} ({e.__class__.__name__})"); continue
-        if not info or not any(s in info["sport"].lower() for s in SPORTS): continue
+        if not info: continue
+        if info["sport"] and not any(s in info["sport"].lower() for s in SPORTS): continue   # yoga, strength...
+        info["sport"] = info["sport"] or ("Other" if info["pts"] else "")
+        if not info["sport"]: continue
         if c.overlaps(info["start"], info["secs"], spans): skipped += 1; continue
         n += 1
         sport = info["sport"].replace("_", " ").title().replace(" ", "")
@@ -93,9 +104,12 @@ def main():
     for block in summaries:
         for a in (x for part in (block if isinstance(block, list) else [block])
                   for x in (part.get("summarizedActivitiesExport") or [])):
-            typ = str(a.get("activityType") or a.get("sportType") or "")
+            typ = a.get("activityType") or a.get("sportType") or ""
+            if isinstance(typ, dict): typ = typ.get("typeKey") or ""      # some exports use {"typeKey": "running"}
+            typ = str(typ)
             if not a.get("startTimeLocal") or not any(s in typ.lower() for s in SPORTS): continue
-            start = datetime(1970, 1, 1) + timedelta(milliseconds=a["startTimeLocal"])
+            # startTimeLocal: local clock time as epoch milliseconds (Garmin units: ms, cm)
+            start = datetime(1970, 1, 1) + timedelta(milliseconds=float(a["startTimeLocal"]))
             secs = (a.get("duration") or 0) / 1000
             if c.overlaps(start, secs, spans): skipped += 1; continue
             if c.overlaps(start, secs, done): continue

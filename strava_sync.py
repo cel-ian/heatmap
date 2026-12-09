@@ -1,10 +1,8 @@
-"""Pull your new Strava activities (full GPS detail) and rebuild heatmap.html.
+"""Strava connection: setup (OAuth), hourly sync, scheduling, disconnect.
 
-Uses Strava's free official API (works without premium).
-- First time: `python strava_sync.py --setup` (or double-click setup-sync.bat on Windows).
-  Asks for the API app's Client ID + Secret once, then schedules an hourly sync:
-  Windows Task Scheduler, launchd on macOS, cron on Linux.
-- Stop the hourly sync: `python strava_sync.py --unschedule`.
+Use it through heatmap.py:  python heatmap.py setup  /  update  /  disconnect
+Uses Strava's free official API (works without premium). Each user creates their own
+free Strava API app: your keys and data never go to anyone else.
 
 Secrets live in .env next to this file (local only). Log: sync.log.
 Strava limits: 100 reads per 15 min, 1000 per day. The first run upgrades all past
@@ -86,18 +84,35 @@ def put(path, token, data):
     with urllib.request.urlopen(req, timeout=30) as r: return json.load(r)
 
 
+def disconnect():
+    """Revoke this computer's access on Strava and delete the saved keys (your files stay until you delete them)."""
+    env = read_env()
+    if env.get("REFRESH_TOKEN"):
+        try:
+            token = access_token(env)
+            try: post("https://www.strava.com/oauth/revoke", {"token": token})
+            except urllib.error.HTTPError: post("https://www.strava.com/oauth/deauthorize", {"access_token": token})
+            print("Strava access revoked.")
+        except Exception as e:
+            print(f"Could not revoke on Strava ({e.__class__.__name__}): remove 'My heatmap' in Strava > Settings > My Apps.")
+    if os.path.exists(ENV): os.remove(ENV); print("Saved Strava keys deleted (.env).")
+
+
 def mark_races_enabled():
     return bool(build_heatmap.load_config(HERE).get("mark_races_on_strava"))
 
 
-def setup():
-    print("Strava heatmap sync: one-time setup\n")
-    print("1. Open https://www.strava.com/settings/api and create an app (if not done yet):")
-    print("   Name: My heatmap | Category: Visualizer | Website: http://localhost")
-    print("   Authorization Callback Domain: localhost\n")
+def setup(include_private=False):
+    """Connect to Strava. include_private: also sync activities set to 'Only You' (activity:read_all)."""
+    print("Strava, step 1 of 2: create your own free Strava API app (1 minute).")
+    print("  Your browser opens https://www.strava.com/settings/api. Fill in:")
+    print("    Application Name: My heatmap   (any name without the word Strava)")
+    print("    Category: Visualizer   Website: http://localhost   Authorization Callback Domain: localhost")
+    print("  This app is yours alone: no one else, not even the author of this project, gets your keys or data.\n")
+    webbrowser.open("https://www.strava.com/settings/api")
     env = read_env()
-    env["CLIENT_ID"] = input("2. Paste the Client ID (right-click or Ctrl+V, then Enter): ").strip() or env.get("CLIENT_ID", "")
-    s = input("3. Paste the Client Secret (right-click or Ctrl+V, then Enter): ").strip()
+    env["CLIENT_ID"] = input("  Paste the Client ID (right-click or Ctrl+V, then Enter): ").strip() or env.get("CLIENT_ID", "")
+    s = input("  Paste the Client Secret (right-click or Ctrl+V, then Enter): ").strip()
     env["CLIENT_SECRET"] = s or env.get("CLIENT_SECRET", "")
     code = {}
 
@@ -106,23 +121,28 @@ def setup():
             q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
             code["v"] = q.get("code", [None])[0]; code["scope"] = q.get("scope", [""])[0]
             self.send_response(200); self.send_header("Content-Type", "text/html; charset=utf-8"); self.end_headers()
-            msg = "Done! You can close this tab." if code["v"] else "Refused. Run the setup again (python strava_sync.py --setup)."
-            self.wfile.write(f"<h2 style='font-family:sans-serif'>{msg}</h2>".encode())
+            msg = ("Connected. You can close this tab: your heatmap is being built on your computer."
+                   if code["v"] else "Not connected. Run the setup again: python heatmap.py setup")
+            self.wfile.write(f"<div style='font:18px system-ui;margin:15vh auto;max-width:520px;text-align:center'>"
+                             f"<h2>{msg}</h2><p style='color:#666'>Your activities go from Strava straight to this computer. "
+                             f"Nothing is sent anywhere else.</p></div>".encode())
         def log_message(self, *a): pass
 
     url = "https://www.strava.com/oauth/authorize?" + urllib.parse.urlencode({
         "client_id": env["CLIENT_ID"], "response_type": "code", "redirect_uri": f"http://localhost:{PORT}/",
         "approval_prompt": "force",
-        "scope": "read,activity:read_all" + (",activity:write" if mark_races_enabled() else "")})
-    print("\n4. Your browser opens Strava: keep all boxes ticked, then click 'Authorize'.")
+        "scope": "read," + ("activity:read_all" if include_private else "activity:read")
+                 + (",activity:write" if mark_races_enabled() else "")})
+    print("\nStrava, step 2 of 2: your browser opens Strava. Check what is asked (read-only access to your"
+          "\n  activities), then click 'Authorize'. You can revoke it any time in Strava > Settings > My Apps.")
     webbrowser.open(url)
     HTTPServer(("localhost", PORT), H).handle_request()
     if not code.get("v"): sys.exit("No authorization received.")
     if "activity:read" not in code["scope"]:
-        sys.exit("\nStrava did not give access to your activities: on the Authorize page, keep BOTH boxes ticked "
-                 "(including 'View data about your private activities'). Run the setup again (python strava_sync.py --setup).")
-    if "activity:read_all" not in code["scope"]:
-        print("Note: private activities were not allowed, only public ones will sync.")
+        sys.exit("\nStrava did not give access to your activities: on the Authorize page, keep the activity box ticked. "
+                 "Run the setup again: python heatmap.py setup")
+    if include_private and "activity:read_all" not in code["scope"]:
+        print("Note: activities set to 'Only You' were not allowed, the others will sync.")
     if mark_races_enabled() and "activity:write" not in code["scope"]:
         print("Note: 'upload/edit activities' was not allowed, so races won't be marked on Strava (everything else works).")
     tok = post("https://www.strava.com/oauth/token", {"client_id": env["CLIENT_ID"], "client_secret": env["CLIENT_SECRET"],
@@ -136,14 +156,14 @@ def setup():
 def schedule():
     """Run this script every hour in the background (no window), on Windows, macOS or Linux."""
     import platform, subprocess
-    script = os.path.abspath(__file__)
+    script = os.path.join(HERE, "heatmap.py")   # the hourly job runs: heatmap.py update
     system = platform.system()
     if system == "Windows":
         # runs on battery too, catches up after sleep
         pyw = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")
         if not os.path.exists(pyw): pyw = sys.executable
         ps = f"""
-$a = New-ScheduledTaskAction -Execute '{pyw}' -Argument '"{script}"' -WorkingDirectory '{HERE}'
+$a = New-ScheduledTaskAction -Execute '{pyw}' -Argument '"{script}" update' -WorkingDirectory '{HERE}'
 $t = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(5) -RepetitionInterval (New-TimeSpan -Hours 1)
 $s = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Minutes 30)
 Register-ScheduledTask -TaskName '{TASK}' -Action $a -Trigger $t -Settings $s -Description 'Updates the local heatmap from Strava (free API)' -Force | Out-Null
@@ -158,7 +178,7 @@ Register-ScheduledTask -TaskName '{TASK}' -Action $a -Trigger $t -Settings $s -D
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
   <key>Label</key><string>{LAUNCHD}</string>
-  <key>ProgramArguments</key><array><string>{sys.executable}</string><string>{script}</string></array>
+  <key>ProgramArguments</key><array><string>{sys.executable}</string><string>{script}</string><string>update</string></array>
   <key>WorkingDirectory</key><string>{HERE}</string>
   <key>StartInterval</key><integer>3600</integer>
   <key>RunAtLoad</key><true/>
@@ -168,7 +188,7 @@ Register-ScheduledTask -TaskName '{TASK}' -Action $a -Trigger $t -Settings $s -D
         r = subprocess.run(["launchctl", "load", plist], capture_output=True, text=True)
         if r.returncode: raise RuntimeError("Could not load the launchd job: " + r.stderr.strip()[:300])
     else:
-        line = f'0 * * * * cd "{HERE}" && "{sys.executable}" "{script}"  # {TASK}'
+        line = f'0 * * * * cd "{HERE}" && "{sys.executable}" "{script}" update  # {TASK}'
         cur = subprocess.run(["crontab", "-l"], capture_output=True, text=True)
         lines = [l for l in (cur.stdout if cur.returncode == 0 else "").splitlines() if TASK not in l]
         r = subprocess.run(["crontab", "-"], input="\n".join(lines + [line]) + "\n", capture_output=True, text=True)
@@ -201,7 +221,7 @@ def access_token(env):
                                                           "refresh_token": env["REFRESH_TOKEN"], "grant_type": "refresh_token"})
     except urllib.error.HTTPError as e:
         if e.code in (400, 401):
-            raise RuntimeError("Strava refused the saved login (access revoked?). Run the setup again (python strava_sync.py --setup).")
+            raise RuntimeError("Strava refused the saved login (access revoked?). Run the setup again: python heatmap.py setup.")
         raise
     if tok.get("refresh_token") and tok["refresh_token"] != env["REFRESH_TOKEN"]:
         env["REFRESH_TOKEN"] = tok["refresh_token"]; write_env(env)
@@ -232,7 +252,7 @@ def mark_races(acts, store, token):
 def sync():
     env = read_env()
     if not env.get("REFRESH_TOKEN"):
-        log("Not set up yet: run python strava_sync.py --setup"); return
+        log("Strava not connected (python heatmap.py setup)."); return False
     store = json.load(open(STORE, encoding="utf-8")) if os.path.exists(STORE) else {"tracks": {}, "no_gps": []}
     token = access_token(env)
     new = 0
@@ -291,20 +311,9 @@ def sync():
     finally:
         json.dump(store, open(STORE, "w", encoding="utf-8"), ensure_ascii=False)
     log(f"Sync ok: {new} changes, {len(store['tracks'])} activities synced in total.")
-    if new or not os.path.exists(build_heatmap.OUT):
-        build_heatmap.main()
+    return True
 
 
 if __name__ == "__main__":
-    try:
-        if "--unschedule" in sys.argv:
-            unschedule(); sys.exit()
-        if "--setup" in sys.argv:
-            setup()
-            schedule()
-        sync()
-        if "--setup" in sys.argv and os.path.exists(build_heatmap.OUT):
-            webbrowser.open("file://" + build_heatmap.OUT)
-    except Exception as e:
-        log(f"Error: {e.__class__.__name__}: {e}")
-        if "--setup" in sys.argv: raise
+    import heatmap   # old entry point: same as heatmap.py
+    heatmap.main(["setup"] if "--setup" in sys.argv else ["unschedule"] if "--unschedule" in sys.argv else ["update"])

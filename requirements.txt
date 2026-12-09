@@ -1,0 +1,3 @@
+# Nothing is needed to run the app (Python standard library only).
+# Optional: read Garmin and other .fit files.
+fitdecode>=0.10
