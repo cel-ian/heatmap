@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="fr">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -50,10 +50,10 @@
   .note { font-size: 11px; color: #777; margin-top: 12px; }
   .pin { width: 28px; height: 28px; border-radius: 50%; background: #fc5200; color: #fff; display: grid; place-items: center; font-size: 16px; box-shadow: 0 0 0 2px #111; }
   @media (max-width: 700px) { #statsPanel { display: none; } }
-  /* ---------- tabs + full-page views (Calendrier, Records, Bilan) ---------- */
+  /* ---------- tabs + full-page views (Calendar, Records, Year in review) ---------- */
   .tabs { position: absolute; z-index: 2000; top: 14px; left: 50%; transform: translateX(-50%); display: flex; gap: 2px;
           background: rgba(18,18,18,.92); padding: 4px; border-radius: 999px; box-shadow: 0 4px 18px rgba(0,0,0,.4); }
-  .tab { border: 0; background: none; color: #ccc; padding: 6px 14px; border-radius: 999px; cursor: pointer; font: inherit; font-size: 13px; }
+  .tab { white-space: nowrap; border: 0; background: none; color: #ccc; padding: 6px 14px; border-radius: 999px; cursor: pointer; font: inherit; font-size: 13px; }
   .tab:hover { color: #fff; }
   .tab.on { background: #fc5200; color: #fff; }
   .view { position: absolute; inset: 0; z-index: 1500; background: #141414; color: #eee; overflow: auto; padding: 70px 24px 48px; display: none; }
@@ -114,7 +114,7 @@
   .chip { border: 0; background: #242424; color: #cfcfcf; border-radius: 7px; padding: 4px 9px; font-size: 12.5px; transition: background .12s; }
   .chip:hover { background: #2f2f2f; border: 0; }
   .chip.on { background: #fc5200; color: #fff; }
-  /* Style + Fond de carte: one segmented control each */
+  /* Style + Map background: one segmented control each */
   #styles, #bases { display: inline-flex; gap: 2px; background: #1c1c1c; border: 1px solid #2a2a2a; border-radius: 9px; padding: 2px; }
   #styles .chip, #bases .chip { background: none; color: #aaa; }
   #styles .chip.on, #bases .chip.on { background: #383838; color: #fff; }
@@ -139,74 +139,76 @@
   .leaflet-popup-content-wrapper, .leaflet-popup-tip { background: #1b1b1b; color: #eee; box-shadow: 0 6px 20px rgba(0,0,0,.45); }
   .leaflet-popup-content-wrapper { border-radius: 10px; }
   .leaflet-container a.leaflet-popup-close-button { color: #888; }
+  .leaflet-control-attribution { background: rgba(20,20,20,.7) !important; color: #888; font-size: 10px; }
+  .leaflet-control-attribution a { color: #aaa; }
 </style>
 </head>
 <body>
 <div id="map"></div>
 <nav class="tabs" id="tabs">
-  <button class="tab on" data-v="map">Carte</button>
-  <button class="tab" data-v="calView">Calendrier</button>
+  <button class="tab on" data-v="map">Map</button>
+  <button class="tab" data-v="calView">Calendar</button>
   <button class="tab" data-v="recView">Records</button>
-  <button class="tab" data-v="sumView">Bilan</button>
+  <button class="tab" data-v="sumView">Year in review</button>
 </nav>
 <section class="view" id="calView"><div class="wrap">
-  <h2>Calendrier</h2>
-  <div class="sub">Taille = km · couleur = sport · clique un jour pour le voir sur la carte</div>
+  <h2>Calendar</h2>
+  <div class="sub">Size = km · colour = sport · click a day to see it on the map</div>
   <div class="chips" id="calYears" style="margin:10px 0"></div>
   <div class="legend" id="calLegend"></div>
   <div class="card"><div class="cal" id="cal"></div></div>
 </div></section>
 <section class="view" id="recView"><div class="wrap">
-  <h2>Records personnels</h2>
+  <h2>Personal records</h2>
   <div class="sub" id="recSub"></div>
   <div class="card"><table class="rec" id="recTable"></table></div>
   <div class="card"><h3 id="progTitle"></h3><div class="chips" id="progDist" style="margin-bottom:10px"></div><div class="chart" id="prog"></div></div>
-  <div class="card"><h3>Courses officielles</h3><table class="rec" id="races"></table></div>
+  <div class="card"><h3>Races</h3><table class="rec" id="races"></table></div>
 </div></section>
 <section class="view" id="sumView"><div class="wrap">
-  <h2 id="sumTitle">Bilan</h2>
+  <h2 id="sumTitle">Year in review</h2>
   <div class="sub" id="sumSub"></div>
   <div class="chips" id="sumYears" style="margin:10px 0"></div>
   <div class="big" id="sumBig"></div>
   <div class="cols">
-    <div class="card"><h3>Par sport</h3><div class="bars" id="sumSport" style="grid-template-columns:90px 1fr 120px"></div></div>
-    <div class="card"><h3>km par mois</h3><div class="chart" id="sumMonths"></div></div>
+    <div class="card"><h3>By sport</h3><div class="bars" id="sumSport" style="grid-template-columns:90px 1fr 120px"></div></div>
+    <div class="card"><h3>km per month</h3><div class="chart" id="sumMonths"></div></div>
   </div>
-  <div class="card"><h3>km par mois, depuis le début</h3><div class="chart" id="sumAll"></div></div>
-  <div class="card"><h3>Moments forts</h3><div class="hl" id="sumHl"></div>
-    <div style="margin-top:14px"><button class="btn" id="sumMap">Voir l'année sur la carte</button></div></div>
+  <div class="card"><h3>km per month, all time</h3><div class="chart" id="sumAll"></div></div>
+  <div class="card"><h3>Highlights</h3><div class="hl" id="sumHl"></div>
+    <div style="margin-top:14px"><button class="btn" id="sumMap">Show the year on the map</button></div></div>
 </div></section>
 <div id="tip"></div>
 <div class="panel" id="panel">
-  <button class="hide" title="Réduire">–</button>
+  <button class="hide" title="Collapse">–</button>
   <h1>Heatmap</h1>
-  <div class="sub">Mise à jour le __BUILT__</div>
+  <div class="sub">Updated __BUILT__</div>
   <div class="stats">
-    <div><b id="n">0</b><span>activités</span></div>
+    <div><b id="n">0</b><span>activities</span></div>
     <div><b id="km">0</b><span>km</span></div>
   </div>
-  <div class="label">Aller à</div>
+  <div class="label">Go to</div>
   <div class="chips" id="places"></div>
   <div class="label">Sport</div>
   <div class="chips" id="sports"></div>
-  <div class="label">Année</div>
+  <div class="label">Year</div>
   <div class="chips" id="years"></div>
   <div class="label">Style</div>
   <div class="chips" id="styles"></div>
-  <div class="label">Fond de carte</div>
+  <div class="label">Map</div>
   <div class="chips" id="bases"></div>
 </div>
 <div class="panel" id="statsPanel">
-  <button class="hide" title="Réduire">–</button>
+  <button class="hide" title="Collapse">–</button>
   <h2>Stats</h2>
   <div class="sub" id="statsSub"></div>
   <div class="kv" id="kv"></div>
-  <div class="label">12 dernières semaines (km)</div>
+  <div class="label">Last 12 weeks (km)</div>
   <div class="weeks" id="weeks"></div>
-  <div class="axis"><span id="wStart"></span><span>cette sem.</span></div>
-  <div class="label">km par année</div>
+  <div class="axis"><span id="wStart"></span><span>this week</span></div>
+  <div class="label">km per year</div>
   <div class="bars" id="byYear"></div>
-  <div class="label">km par lieu</div>
+  <div class="label">km per place</div>
   <div class="bars" id="byPlace"></div>
 </div>
 <script>
@@ -214,7 +216,7 @@ const DATA = /*DATA*/[];
 const PINS = /*PINS*/[];
 const ACTS = /*ACTS*/[];      // every activity (with or without GPS): stats from the Strava sync
 const EFFORTS = /*EFFORTS*/{};  // best efforts per run: { id: [[name, seconds], ...] }
-const CONFIG = /*CONFIG*/{};    // config.json: places ("Aller à" chips), countries, start view
+const CONFIG = /*CONFIG*/{};    // config.json: places ("Go to" chips), countries, start view
 
 // Decode Google/Strava encoded polylines
 function decode(str) {
@@ -231,17 +233,18 @@ function decode(str) {
   return out;
 }
 
-const map = L.map('map', { preferCanvas: true, zoomControl: false, attributionControl: false });
+const map = L.map('map', { preferCanvas: true, zoomControl: false });
+map.attributionControl.setPrefix('<a href="https://leafletjs.com">Leaflet</a>');   // tile credits are required by the providers
 L.control.zoom({ position: 'bottomright' }).addTo(map);
 // Free map backgrounds, no API key needed
 const esri = 'Tiles &copy; Esri, HERE, Garmin, &copy; OpenStreetMap contributors';
 const esriUrl = n => `https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/${n}/MapServer/tile/{z}/{y}/{x}`;
 const bases = {
-  'Sombre': L.tileLayer(esriUrl('World_Dark_Gray_Base'), { attribution: esri, maxNativeZoom: 16, maxZoom: 18 }),
-  'Clair': L.tileLayer(esriUrl('World_Light_Gray_Base'), { attribution: esri, maxNativeZoom: 16, maxZoom: 18 }),
-  'Plan': L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', { attribution: esri, maxNativeZoom: 18, maxZoom: 18 }),
+  'Dark': L.tileLayer(esriUrl('World_Dark_Gray_Base'), { attribution: esri, maxNativeZoom: 16, maxZoom: 18 }),
+  'Light': L.tileLayer(esriUrl('World_Light_Gray_Base'), { attribution: esri, maxNativeZoom: 16, maxZoom: 18 }),
+  'Streets': L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', { attribution: esri, maxNativeZoom: 18, maxZoom: 18 }),
 };
-let base = bases['Sombre'].addTo(map);
+let base = bases['Dark'].addTo(map);
 
 const renderer = L.canvas({ padding: 0.5 });
 const tracks = DATA.map(t => {
@@ -263,10 +266,10 @@ function palette(stops) {
   }
   return p;
 }
-// orange glow on the grey maps; deep violet on the colourful "Plan" map (its roads are orange)
+// orange glow on the grey maps; deep violet on the colourful "Streets" map (its roads are orange)
 const PALETTE = palette([[0, [120, 20, 0]], [0.35, [214, 46, 0]], [0.6, [252, 82, 0]], [0.82, [255, 179, 0]], [1, [255, 246, 208]]]);
 const PALETTE_PLAN = palette([[0, [150, 110, 250]], [0.45, [109, 40, 217]], [1, [46, 16, 101]]]);
-const onPlan = () => base === bases['Plan'];
+const onPlan = () => base === bases['Streets'];
 const HeatLayer = L.Layer.extend({
   onAdd(m) {
     this._c = L.DomUtil.create('canvas', 'leaflet-zoom-hide');
@@ -311,9 +314,9 @@ const HeatLayer = L.Layer.extend({
 });
 const heat = new HeatLayer();
 
-const state = { sport: 'Tout', year: 'Tout', style: 'Chaleur' };
+const state = { sport: 'All', year: 'All', style: 'Heat' };
 // the app reopens where you left it: tab, filters, style, map background, position (saved in this browser only)
-const SAVE_KEY = 'heatmap.settings.v1';
+const SAVE_KEY = 'heatmap.settings.v2';
 let saved = {}, currentTab = 'map';
 try { saved = JSON.parse(localStorage.getItem(SAVE_KEY) || '{}'); } catch (e) {}
 function saveSettings() {
@@ -323,40 +326,40 @@ function saveSettings() {
       base: Object.keys(bases).find(k => bases[k] === base), lat: c.lat, lng: c.lng, zoom: map.getZoom() }));
   } catch (e) {}
 }
-const sportNames = { Run: 'Course', Ride: 'Vélo', Hike: 'Rando', Ski: 'Ski', Other: 'Autre' };
+const sportNames = { Run: 'Run', Ride: 'Ride', Hike: 'Hike', Ski: 'Ski', Other: 'Other' };
 const pinGroup = L.layerGroup().addTo(map);
 
 // Places: a box around each area (lat/lng), with its country, from config.json.
-// A place without a country is only a zoom shortcut (e.g. a whole continent). 'Tout' = zoom to everything.
-const places = [...(CONFIG.places || []).map(p => [p.name, p.bounds, p.country || null]), ['Tout', null, null]];
+// A place without a country is only a zoom shortcut (e.g. a whole continent). 'All' = zoom to everything.
+const places = [...(CONFIG.places || []).map(p => [p.name, p.bounds, p.country || null]), ['All', null, null]];
 const areaPlaces = places.filter(p => p[2]).map(p => [p[0], L.latLngBounds(p[1]), p[2]]);
 // Rough country lookup for activities outside the named places: config.json "countries" boxes
 const countryBoxes = (CONFIG.countries || []).flatMap(c => (c.boxes || []).map(b => [c.name, L.latLngBounds(b)]));
 function countryOf(lat, lng) {
   const hit = countryBoxes.find(c => c[1].contains([lat, lng]));
-  return hit ? hit[0] : 'Autre';
+  return hit ? hit[0] : 'Other';
 }
 for (const t of tracks) {
   const hit = areaPlaces.find(p => p[1].contains(t.coords[0]));
-  t.place = hit ? hit[0] : 'Ailleurs';
+  t.place = hit ? hit[0] : 'Elsewhere';
   t.country = hit ? hit[2] : countryOf(...t.coords[0]);
 }
 
-const keep = t => (state.sport === 'Tout' || t.sport === state.sport) &&
-                 (state.year === 'Tout' || (t.date || '').startsWith(state.year));
+const keep = t => (state.sport === 'All' || t.sport === state.sport) &&
+                 (state.year === 'All' || (t.date || '').startsWith(state.year));
 function filtered() { return tracks.filter(keep); }
 
 function draw() {
   group.clearLayers();
-  const list = filtered(), glow = state.style === 'Chaleur';
-  const dark = base === bases['Sombre'];
+  const list = filtered(), glow = state.style === 'Heat';
+  const dark = base === bases['Dark'];
   for (const t of list) {
     // in glow mode the lines are invisible but still clickable
     L.polyline(t.coords, {
       renderer, color: onPlan() ? '#5b21b6' : '#fc5200', weight: glow ? 8 : (onPlan() ? 3 : 2.5), opacity: glow ? 0 : (dark ? 0.5 : onPlan() ? 0.8 : 0.6), lineJoin: 'round',
       dashArray: t.approx ? '6 6' : null,          // dashed = route rebuilt by hand, not real GPS
     }).bindPopup(`<b>${esc(t.name)}</b><br>${t.date} · ${sportNames[t.sport] || t.sport} · ${(t.km || 0).toFixed(1)} km` +
-                 (t.approx ? `<br><i>Itinéraire approximatif : ${esc(t.note || 'reconstruit')}</i>` : ''))
+                 (t.approx ? `<br><i>Approximate route: ${esc(t.note || 'redrawn')}</i>` : ''))
       .addTo(group);
   }
   pinGroup.clearLayers();
@@ -374,13 +377,13 @@ function draw() {
 }
 
 // ---------- Stats panel ----------
-const fmt = v => Math.round(v).toLocaleString('fr-FR');
+const fmt = v => Math.round(v).toLocaleString('en-GB');
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 function bars(el, rows) {
   const max = Math.max(1, ...rows.map(r => r[1]));
   document.getElementById(el).innerHTML = rows.map(([name, v, tip]) =>
     `<span class="n" title="${esc(name)}">${esc(name)}</span>
-     <div class="track"><div class="bar" style="width:${(v / max * 100).toFixed(1)}%" title="${esc(tip || name + ' : ' + fmt(v) + ' km')}"></div></div>
+     <div class="track"><div class="bar" style="width:${(v / max * 100).toFixed(1)}%" title="${esc(tip || name + ': ' + fmt(v) + ' km')}"></div></div>
      <span class="v">${fmt(v)}</span>`).join('');
 }
 function monday(d) { const x = new Date(d); x.setHours(0, 0, 0, 0); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; }
@@ -389,14 +392,14 @@ function drawStats(list) {
   const now = new Date(), ym = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
   const month = list.filter(t => t.date.startsWith(ym));
   const longest = list.reduce((a, t) => (!a || t.km > a.km ? t : a), null);
-  const countries = new Set([...list, ...PINS.filter(keep)].map(t => t.country).filter(c => c && c !== 'Autre'));
-  const filt = [state.sport !== 'Tout' && (sportNames[state.sport] || state.sport), state.year !== 'Tout' && state.year].filter(Boolean);
-  document.getElementById('statsSub').textContent = filt.length ? 'Filtre : ' + filt.join(' · ') : 'Toutes les activités';
+  const countries = new Set([...list, ...PINS.filter(keep)].map(t => t.country).filter(c => c && c !== 'Other'));
+  const filt = [state.sport !== 'All' && (sportNames[state.sport] || state.sport), state.year !== 'All' && state.year].filter(Boolean);
+  document.getElementById('statsSub').textContent = filt.length ? 'Filter: ' + filt.join(' · ') : 'All activities';
   document.getElementById('kv').innerHTML = `
-    <span>Ce mois-ci</span><b>${fmt(sum(month))} km · ${month.length} act.</b>
-    <span>Moyenne / activité</span><b>${list.length ? (sum(list) / list.length).toFixed(1) : 0} km</b>
-    <span>Plus longue</span><b title="${longest ? esc(longest.name) + ' · ' + longest.date : ''}">${longest ? longest.km.toFixed(1) + ' km' : '–'}</b>
-    <span>Pays</span><b title="${esc([...countries].join(', '))}">${countries.size}</b>`;
+    <span>This month</span><b>${fmt(sum(month))} km · ${month.length} act.</b>
+    <span>Average / activity</span><b>${list.length ? (sum(list) / list.length).toFixed(1) : 0} km</b>
+    <span>Longest</span><b title="${longest ? esc(longest.name) + ' · ' + longest.date : ''}">${longest ? longest.km.toFixed(1) + ' km' : '–'}</b>
+    <span>Countries</span><b title="${esc([...countries].join(', '))}">${countries.size}</b>`;
 
   // last 12 weeks, Monday to Sunday
   const w0 = monday(now); w0.setDate(w0.getDate() - 7 * 11);
@@ -408,10 +411,10 @@ function drawStats(list) {
   const wmax = Math.max(1, ...weeks);
   document.getElementById('weeks').innerHTML = weeks.map((v, i) => {
     const d = new Date(w0); d.setDate(d.getDate() + 7 * i);
-    const tip = `Semaine du ${d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })} : ${v.toFixed(1)} km, ${cnt[i]} act.`;
+    const tip = `Week of ${d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}: ${v.toFixed(1)} km, ${cnt[i]} act.`;
     return `<div class="col" style="height:${(v / wmax * 100).toFixed(1)}%" title="${tip}"></div>`;
   }).join('');
-  document.getElementById('wStart').textContent = w0.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
+  document.getElementById('wStart').textContent = w0.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 
   const byYear = {};
   for (const t of list) byYear[t.year] = (byYear[t.year] || 0) + (t.km || 0);
@@ -445,11 +448,11 @@ function goTo(p) {
 }
 function renderUI() {
   chips('places', places.map(p => [p[0], p[0]]), null, key => goTo(places.find(x => x[0] === key)));
-  const sports = ['Tout', ...new Set([...tracks, ...PINS].map(t => t.sport))];
-  chips('sports', sports.map(s => [s, s === 'Tout' ? 'Tout' : (sportNames[s] || s)]), state.sport, k => { state.sport = k; renderUI(); draw(); });
-  const years = ['Tout', ...[...new Set([...tracks, ...PINS].map(t => (t.date || '????').slice(0, 4)))].sort()];
+  const sports = ['All', ...new Set([...tracks, ...PINS].map(t => t.sport))];
+  chips('sports', sports.map(s => [s, s === 'All' ? 'All' : (sportNames[s] || s)]), state.sport, k => { state.sport = k; renderUI(); draw(); });
+  const years = ['All', ...[...new Set([...tracks, ...PINS].map(t => (t.date || '????').slice(0, 4)))].sort()];
   chips('years', years.map(y => [y, y]), state.year, k => { state.year = k; renderUI(); draw(); });
-  chips('styles', [['Chaleur', 'Chaleur'], ['Lignes', 'Lignes']], state.style, k => { state.style = k; renderUI(); draw(); });
+  chips('styles', [['Heat', 'Heat'], ['Lines', 'Lines']], state.style, k => { state.style = k; renderUI(); draw(); });
   chips('bases', Object.keys(bases).map(k => [k, k]), Object.keys(bases).find(k => bases[k] === base), k => {
     map.removeLayer(base); base = bases[k].addTo(map); renderUI(); draw();
   });
@@ -469,22 +472,22 @@ else if (home) goTo(home); else if (last) map.fitBounds(last.bounds);
 else if (CONFIG.start_view) map.setView(CONFIG.start_view.center, CONFIG.start_view.zoom || 11); else map.setView([20, 0], 2);
 // restore the saved filters only if they still exist
 const known = new Set([...tracks, ...PINS].flatMap(t => [t.sport, (t.date || '').slice(0, 4)]));
-if (saved.sport && (saved.sport === 'Tout' || known.has(saved.sport))) state.sport = saved.sport;
-if (saved.year && (saved.year === 'Tout' || known.has(saved.year))) state.year = saved.year;
-if (saved.style === 'Lignes' || saved.style === 'Chaleur') state.style = saved.style;
+if (saved.sport && (saved.sport === 'All' || known.has(saved.sport))) state.sport = saved.sport;
+if (saved.year && (saved.year === 'All' || known.has(saved.year))) state.year = saved.year;
+if (saved.style === 'Lines' || saved.style === 'Heat') state.style = saved.style;
 if (saved.base && bases[saved.base] && bases[saved.base] !== base) { map.removeLayer(base); base = bases[saved.base].addTo(map); }
 renderUI();
 draw();
 map.on('moveend', saveSettings);
 
-// =================== Views: Calendrier, Records, Bilan ===================
-const CAL = { Run: ['Course', '#fc5200'], Ride: ['Vélo', '#338ced'], Swim: ['Natation', '#00a888'], Other: ['Autre', '#8c8c8c'] };
-const calKey = a => CAL[a.cal] ? a.cal : 'Other';            // Hike, Ski... fold into "Autre"
-const MONTHS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+// =================== Views: Calendar, Records, Year in review ===================
+const CAL = { Run: ['Run', '#fc5200'], Ride: ['Ride', '#338ced'], Swim: ['Swim', '#00a888'], Other: ['Other', '#8c8c8c'] };
+const calKey = a => CAL[a.cal] ? a.cal : 'Other';            // Hike, Ski... fold into "Other"
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const dur = s => { s = Math.round(s); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60;
   return h ? `${h}:${String(m).padStart(2, '0')}:${String(x).padStart(2, '0')}` : `${m}:${String(x).padStart(2, '0')}`; };
 const pace = (sec, m) => m ? dur(sec / (m / 1000)) + ' /km' : '';
-const dateFr = d => new Date(d.slice(0, 10) + 'T12:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' });
+const dateFmt = d => new Date(d.slice(0, 10) + 'T12:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 const actYear = a => a.start.slice(0, 4);
 const views = {};
 const kmOf = a => a.cal === 'Ski' ? 0 : (a.km || 0);   // ski km are mostly ski lifts: not counted
@@ -520,7 +523,7 @@ function showOnMap(list) {
   const ids = new Set(list.map(a => String(a.id)));
   const hit = tracks.filter(t => ids.has(String(t.id)));
   if (!hit.length) return;
-  state.sport = 'Tout'; state.year = 'Tout'; renderUI(); draw();
+  state.sport = 'All'; state.year = 'All'; renderUI(); draw();
   // the chosen activities in white on top, popup open; cleared by a click on the map
   hiGroup.clearLayers();
   hit.forEach((t, i) => {
@@ -536,7 +539,7 @@ const thisYear = String(new Date().getFullYear());
 let calYear = allYears.includes(thisYear) ? thisYear : allYears[allYears.length - 1];
 let sumYear = calYear;
 
-// ---------- Calendrier ----------
+// ---------- Calendar ----------
 views.calView = () => {
   chips('calYears', allYears.map(y => [y, y]), calYear, k => { calYear = k; views.calView(); });
   const acts = ACTS.filter(a => actYear(a) === calYear);
@@ -547,7 +550,7 @@ views.calView = () => {
   const tot = {};
   for (const a of acts) { const k = calKey(a); tot[k] ||= [0, 0]; tot[k][0] += kmOf(a); tot[k][1]++; }
   document.getElementById('calLegend').innerHTML = Object.entries(CAL).filter(([k]) => tot[k]).map(([k, [n, c]]) =>
-    `<span><i style="background:${c}"></i>${n} · ${fmt(tot[k][0])} km · ${tot[k][1]} act.</span>`).join('') || '<span class="muted">Aucune activité</span>';
+    `<span><i style="background:${c}"></i>${n} · ${fmt(tot[k][0])} km · ${tot[k][1]} act.</span>`).join('') || '<span class="muted">No activities</span>';
   let h = '<span></span>' + Array.from({ length: 31 }, (_, i) => `<span class="h">${i + 1}</span>`).join('') + '<span></span>';
   for (let m = 0; m < 12; m++) {
     h += `<span class="m">${MONTHS[m]}</span>`;
@@ -562,8 +565,8 @@ views.calView = () => {
       // colour of the sport with the most km (or time) that day
       const main = list.slice().sort((a, b) => (b.km - a.km) || (b.moving - a.moving))[0];
       const size = km ? 6 + 16 * Math.sqrt(km / maxKm) : 6;
-      const tip = `<b>${dateFr(key)}</b><br>` + list.map(a => `${esc(a.name)} · ${CAL[calKey(a)][0]}` +
-        (a.km ? ` · ${a.km.toFixed(1)} km${a.cal === 'Ski' ? ' (non compté)' : ''}` : '') + (a.moving ? ` · ${dur(a.moving)}` : '')).join('<br>');
+      const tip = `<b>${dateFmt(key)}</b><br>` + list.map(a => `${esc(a.name)} · ${CAL[calKey(a)][0]}` +
+        (a.km ? ` · ${a.km.toFixed(1)} km${a.cal === 'Ski' ? ' (not counted)' : ''}` : '') + (a.moving ? ` · ${dur(a.moving)}` : '')).join('<br>');
       h += `<span class="d act${we}" data-day="${key}" data-tip='${attr(tip)}'><span class="dot" style="width:${size.toFixed(1)}px;height:${size.toFixed(1)}px;background:${CAL[calKey(main)][1]}"></span></span>`;
     }
     h += `<span class="tot">${mn ? fmt(mk) + ' km · ' + mn : '<span class="muted">–</span>'}</span>`;
@@ -576,7 +579,7 @@ views.calView = () => {
 // ---------- Records ----------
 const DIST = [['400m', 400, '400 m'], ['1/2 mile', 804.67, '½ mile'], ['1K', 1000, '1 km'], ['1 mile', 1609.34, '1 mile'],
   ['2 mile', 3218.69, '2 miles'], ['5K', 5000, '5 km'], ['10K', 10000, '10 km'], ['15K', 15000, '15 km'], ['10 mile', 16093.4, '10 miles'],
-  ['20K', 20000, '20 km'], ['Half-Marathon', 21097.5, 'Semi-marathon'], ['30K', 30000, '30 km'], ['Marathon', 42195, 'Marathon']];
+  ['20K', 20000, '20 km'], ['Half-Marathon', 21097.5, 'Half marathon'], ['30K', 30000, '30 km'], ['Marathon', 42195, 'Marathon']];
 const actById = Object.fromEntries(ACTS.map(a => [String(a.id), a]));
 const efforts = {};          // distance -> [{a, sec}] sorted by date
 // GPS glitches (tunnels, jumps) give impossible short efforts. A short effort (<= 1 mile) is set aside
@@ -602,34 +605,34 @@ let progDist = efforts['5K'] ? '5K' : (Object.keys(efforts)[0] || null);
 views.recView = () => {
   const runs = ACTS.filter(a => a.cal === 'Run' && a.gps).length, done = Object.keys(EFFORTS).length;
   const left = ACTS.filter(a => a.cal === 'Run' && a.gps && !(String(a.id) in EFFORTS)).length;
-  document.getElementById('recSub').textContent = `Meilleurs temps sur toutes tes courses depuis ${allYears[0] || '–'}.` +
-    (left > 0 ? ` ${left} courses encore à récupérer (sync horaire).` : '');
+  document.getElementById('recSub').textContent = `Best times over all your runs since ${allYears[0] || '–'}.` +
+    (left > 0 ? ` ${left} runs still to fetch (hourly sync).` : '');
   const recent = Date.now() - 30 * 864e5;
   const rows = DIST.filter(([k]) => efforts[k]).map(([k, m, label]) => {
     const b = best(k), isNew = new Date(b.a.start) > recent;
-    return `<tr class="pick${k === progDist ? ' sel' : ''}" data-k="${k}"><td>${label}</td><td><b>${dur(b.sec)}</b>${isNew ? '<span class="badge">nouveau</span>' : ''}</td>
-      <td>${pace(b.sec, m)}</td><td>${dateFr(b.a.start)}</td><td class="muted">${esc(b.a.name)}</td><td class="muted">${efforts[k].length}×</td></tr>`;
+    return `<tr class="pick${k === progDist ? ' sel' : ''}" data-k="${k}"><td>${label}</td><td><b>${dur(b.sec)}</b>${isNew ? '<span class="badge">new</span>' : ''}</td>
+      <td>${pace(b.sec, m)}</td><td>${dateFmt(b.a.start)}</td><td class="muted">${esc(b.a.name)}</td><td class="muted">${efforts[k].length}×</td></tr>`;
   });
   const tbl = document.getElementById('recTable');
-  tbl.innerHTML = rows.length ? '<tr><th>Distance</th><th>Record</th><th>Allure</th><th>Date</th><th>Activité</th><th>Essais</th></tr>' + rows.join('')
-    : '<tr><td class="muted">Pas encore de données : la sync horaire les récupère.</td></tr>';
-  if (glitches.length) tbl.innerHTML += `<tr><td colspan="6" class="muted" style="border:0;padding-top:12px">Écartés (erreur GPS probable, ex. tunnel) : ` +
-    glitches.map(g => `${DIST.find(d => d[0] === g.name)[2]} en ${dur(g.sec)} (${esc(g.a.name)}, ${dateFr(g.a.start)})`).join(' · ') + '</td></tr>';
+  tbl.innerHTML = rows.length ? '<tr><th>Distance</th><th>Record</th><th>Pace</th><th>Date</th><th>Activity</th><th>Efforts</th></tr>' + rows.join('')
+    : '<tr><td class="muted">No data yet: the hourly sync fetches it.</td></tr>';
+  if (glitches.length) tbl.innerHTML += `<tr><td colspan="6" class="muted" style="border:0;padding-top:12px">Set aside (probable GPS error, e.g. a tunnel): ` +
+    glitches.map(g => `${DIST.find(d => d[0] === g.name)[2]} in ${dur(g.sec)} (${esc(g.a.name)}, ${dateFmt(g.a.start)})`).join(' · ') + '</td></tr>';
   tbl.onclick = e => { const r = e.target.closest('[data-k]'); if (r) { progDist = r.dataset.k; views.recView(); } };
   chips('progDist', DIST.filter(([k]) => efforts[k]).map(([k, , l]) => [k, l]), progDist, k => { progDist = k; views.recView(); });
   drawProgress();
   const races = ACTS.filter(a => a.race && a.cal === 'Run').reverse();
   document.getElementById('races').innerHTML = races.length
-    ? '<tr><th>Date</th><th>Course</th><th>Distance</th><th>Temps</th><th>Allure</th></tr>' + races.map(a =>
-      `<tr><td>${dateFr(a.start)}</td><td>${esc(a.name)}</td><td>${a.km.toFixed(2)} km</td><td><b>${dur(a.official || a.elapsed || a.moving)}</b></td><td>${pace(a.official || a.elapsed || a.moving, a.km * 1000)}</td></tr>`).join('')
-    : '<tr><td class="muted">Aucune course pour le moment.</td></tr>';
+    ? '<tr><th>Date</th><th>Race</th><th>Distance</th><th>Time</th><th>Pace</th></tr>' + races.map(a =>
+      `<tr><td>${dateFmt(a.start)}</td><td>${esc(a.name)}</td><td>${a.km.toFixed(2)} km</td><td><b>${dur(a.official || a.elapsed || a.moving)}</b></td><td>${pace(a.official || a.elapsed || a.moving, a.km * 1000)}</td></tr>`).join('')
+    : '<tr><td class="muted">No races yet.</td></tr>';
 };
 
 function drawProgress() {
   const box = document.getElementById('prog'), title = document.getElementById('progTitle');
-  if (!progDist) { box.innerHTML = ''; title.textContent = 'Progression'; return; }
+  if (!progDist) { box.innerHTML = ''; title.textContent = 'Progress'; return; }
   const [, meters, label] = DIST.find(d => d[0] === progDist), list = efforts[progDist];
-  title.textContent = `Progression · ${label}`;
+  title.textContent = `Progress · ${label}`;
   const W = 1000, H = 300, L0 = 56, R0 = 16, T0 = 14, B0 = 30;
   const t0 = new Date(list[0].a.start.slice(0, 10)).getTime(), t1 = Math.max(Date.now(), t0 + 30 * 864e5);
   // scale: from the record to 1.5x the record (much slower efforts = easy runs/walks, hidden), round labels
@@ -656,33 +659,33 @@ function drawProgress() {
     const x = X(new Date(e.a.start.slice(0, 10)).getTime()), pr = e.sec < bestSec;
     if (e.sec > cap && !pr) continue;
     if (pr) { path += path ? ` H${x.toFixed(1)} V${Y(e.sec).toFixed(1)}` : `M${x.toFixed(1)} ${Y(e.sec).toFixed(1)}`; bestSec = e.sec; }
-    const tip = `<b>${dur(e.sec)}</b> · ${pace(e.sec, meters)}${pr ? ' · <b style="color:#fc5200">record</b>' : ''}<br>${dateFr(e.a.start)} · ${esc(e.a.name)}`;
+    const tip = `<b>${dur(e.sec)}</b> · ${pace(e.sec, meters)}${pr ? ' · <b style="color:#fc5200">PR</b>' : ''}<br>${dateFmt(e.a.start)} · ${esc(e.a.name)}`;
     dots += `<circle cx="${x.toFixed(1)}" cy="${Y(e.sec).toFixed(1)}" r="${pr ? 4.5 : 3.5}" fill="${pr ? '#fc5200' : '#6b6b6b'}" stroke="#1b1b1b" stroke-width="2"/>` +
             `<circle cx="${x.toFixed(1)}" cy="${Y(e.sec).toFixed(1)}" r="10" fill="transparent" data-tip='${attr(tip)}'/>`;
   }
   path += ` H${X(t1).toFixed(1)}`;
   box.innerHTML = `<svg viewBox="0 0 ${W} ${H}">${g}<path d="${path}" fill="none" stroke="#fc5200" stroke-width="2"/>${dots}</svg>
-    <div class="legend" style="margin:8px 0 0"><span><i style="background:#fc5200"></i>record du moment (ligne = meilleur temps à date)</span><span><i style="background:#6b6b6b"></i>autres essais</span><span class="muted">plus rapide = plus haut</span>${hidden ? `<span class="muted">${hidden} essai${hidden > 1 ? 's' : ''} lent${hidden > 1 ? 's' : ''} (>1,5× le record) masqué${hidden > 1 ? 's' : ''}</span>` : ''}</div>`;
+    <div class="legend" style="margin:8px 0 0"><span><i style="background:#fc5200"></i>record at the time (line = best so far)</span><span><i style="background:#6b6b6b"></i>other efforts</span><span class="muted">faster = higher</span>${hidden ? `<span class="muted">${hidden} slow effort${hidden > 1 ? 's' : ''} (>1.5× the record) hidden</span>` : ''}</div>`;
 }
 
-// ---------- Bilan ----------
+// ---------- Year in review ----------
 const firstYear = (items, key) => { const f = {}; for (const t of items) { const k = key(t), y = (t.date || '').slice(0, 4); if (k && y && (!f[k] || y < f[k])) f[k] = y; } return f; };
-const placeFirst = firstYear(tracks, t => t.place !== 'Ailleurs' && t.place);
-const countryFirst = firstYear([...tracks, ...PINS], t => t.country !== 'Autre' && t.country);
+const placeFirst = firstYear(tracks, t => t.place !== 'Elsewhere' && t.place);
+const countryFirst = firstYear([...tracks, ...PINS], t => t.country !== 'Other' && t.country);
 
 views.sumView = () => {
   chips('sumYears', allYears.map(y => [y, y]), sumYear, k => { sumYear = k; views.sumView(); });
   const y = sumYear, acts = ACTS.filter(a => actYear(a) === y), prev = ACTS.filter(a => actYear(a) === String(+y - 1));
   const km = l => l.reduce((s, a) => s + (kmOf(a)), 0), hrs = l => l.reduce((s, a) => s + (a.moving || 0), 0) / 3600;
-  const countries = new Set([...tracks, ...PINS].filter(t => (t.date || '').startsWith(y)).map(t => t.country).filter(c => c && c !== 'Autre'));
+  const countries = new Set([...tracks, ...PINS].filter(t => (t.date || '').startsWith(y)).map(t => t.country).filter(c => c && c !== 'Other'));
   const days = new Set(acts.map(a => a.start.slice(0, 10))).size;
-  document.getElementById('sumTitle').textContent = `Bilan ${y}`;
-  document.getElementById('sumSub').textContent = (y === thisYear ? 'Année en cours. ' : '') + 'Toutes les activités, avec ou sans GPS (km de ski non comptés).';
+  document.getElementById('sumTitle').textContent = `${y} in review`;
+  document.getElementById('sumSub').textContent = (y === thisYear ? 'Year in progress. ' : '') + 'All activities, with or without GPS (ski km not counted).';
   const diff = prev.length ? Math.round((km(acts) / km(prev) - 1) * 100) : null;
   document.getElementById('sumBig').innerHTML = [
     [fmt(km(acts)) + (diff !== null ? `<small>${diff >= 0 ? '+' : ''}${diff}% vs ${+y - 1}</small>` : ''), 'km'],
-    [acts.length, 'activités'], [fmt(hrs(acts)), 'heures'], [fmt(acts.reduce((s, a) => s + (a.elev || 0), 0)), 'm de dénivelé'],
-    [days, 'jours actifs'], [countries.size, countries.size > 1 ? 'pays' : 'pays']]
+    [acts.length, 'activities'], [fmt(hrs(acts)), 'hours'], [fmt(acts.reduce((s, a) => s + (a.elev || 0), 0)), 'm climbed'],
+    [days, 'active days'], [countries.size, countries.size === 1 ? 'country' : 'countries']]
     .map(([v, l]) => `<div><b>${v}</b><span>${l}</span></div>`).join('');
   // by sport
   const bySport = {};
@@ -690,15 +693,15 @@ views.sumView = () => {
   const maxS = Math.max(1, ...Object.values(bySport).map(s => s.km));
   document.getElementById('sumSport').innerHTML = Object.entries(CAL).filter(([k]) => bySport[k]).map(([k, [n, c]]) => {
     const s = bySport[k];
-    return `<span class="n">${n}</span><div class="track"><div class="bar" style="width:${(s.km / maxS * 100).toFixed(1)}%;background:${c}" data-tip='${attr(`${n} : ${fmt(s.km)} km, ${s.n} act., ${fmt(s.h)} h`)}'></div></div><span class="v">${fmt(s.km)} km · ${s.n}</span>`;
-  }).join('') || '<span class="muted">Aucune activité</span>';
+    return `<span class="n">${n}</span><div class="track"><div class="bar" style="width:${(s.km / maxS * 100).toFixed(1)}%;background:${c}" data-tip='${attr(`${n}: ${fmt(s.km)} km, ${s.n} act., ${fmt(s.h)} h`)}'></div></div><span class="v">${fmt(s.km)} km · ${s.n}</span>`;
+  }).join('') || '<span class="muted">No activities</span>';
   // km per month
   const mk = Array(12).fill(0), mn = Array(12).fill(0);
   for (const a of acts) { const m = +a.start.slice(5, 7) - 1; mk[m] += kmOf(a); mn[m]++; }
   const mx = Math.max(1, ...mk), bm = mk.indexOf(Math.max(...mk)), W = 480, H = 170, bw = W / 12;
   document.getElementById('sumMonths').innerHTML = `<svg viewBox="0 0 ${W} ${H + 18}">` + mk.map((v, i) => {
     const h = v / mx * (H - 18), x = i * bw + 4;
-    return `<path d="M${x} ${H} V${H - h + 4} q0 -4 4 -4 H${x + bw - 12} q4 0 4 4 V${H} Z" fill="${i === bm && v ? '#fc5200' : '#5c5c5c'}" data-tip='${attr(`${MONTHS[i]} ${y} : ${fmt(v)} km, ${mn[i]} act.`)}'/>` +
+    return `<path d="M${x} ${H} V${H - h + 4} q0 -4 4 -4 H${x + bw - 12} q4 0 4 4 V${H} Z" fill="${i === bm && v ? '#fc5200' : '#5c5c5c'}" data-tip='${attr(`${MONTHS[i]} ${y}: ${fmt(v)} km, ${mn[i]} act.`)}'/>` +
       (i === bm && v ? `<text x="${x + bw / 2 - 4}" y="${H - h - 5}" text-anchor="middle" style="fill:#eee">${fmt(v)}</text>` : '') +
       `<text x="${x + bw / 2 - 4}" y="${H + 14}" text-anchor="middle">${MONTHS[i].slice(0, 3)}</text>`;
   }).join('') + `<line x1="0" x2="${W}" y1="${H}" y2="${H}" stroke="#444"/></svg>`;
@@ -713,7 +716,7 @@ views.sumView = () => {
   document.getElementById('sumAll').innerHTML = `<svg viewBox="0 0 ${AW} ${AH + 20}">` + months.map((m, i) => {
     const v = allKm[m], h = v / amax * (AH - 10), x = i * aw + 1, w = Math.max(2, aw - 3), on = m.startsWith(y);
     const bar = v ? `<path d="M${x} ${AH} V${AH - h + Math.min(3, h)} q0 -${Math.min(3, h)} ${Math.min(3, w / 2)} -${Math.min(3, h)} H${x + w - Math.min(3, w / 2)} q${Math.min(3, w / 2)} 0 ${Math.min(3, w / 2)} ${Math.min(3, h)} V${AH} Z" fill="${on ? '#fc5200' : '#4d4d4d'}"/>` : '';
-    const hit = `<rect x="${i * aw}" y="0" width="${aw}" height="${AH}" fill="transparent" data-tip='${attr(`${MONTHS[+m.slice(5) - 1]} ${m.slice(0, 4)} : ${fmt(v)} km, ${allN[m]} act.`)}'/>`;
+    const hit = `<rect x="${i * aw}" y="0" width="${aw}" height="${AH}" fill="transparent" data-tip='${attr(`${MONTHS[+m.slice(5) - 1]} ${m.slice(0, 4)}: ${fmt(v)} km, ${allN[m]} act.`)}'/>`;
     const lab = m.endsWith('-01') || i === 0 ? `<text x="${x}" y="${AH + 15}">${m.endsWith('-01') ? m.slice(0, 4) : MONTHS[+m.slice(5) - 1] + ' ' + m.slice(2, 4)}</text>` : '';
     return bar + hit + lab;
   }).join('') + `<line x1="0" x2="${AW}" y1="${AH}" y2="${AH}" stroke="#444"/></svg>`;
@@ -726,15 +729,15 @@ views.sumView = () => {
   const races = acts.filter(a => a.race && a.cal === 'Run').map(a => `${esc(a.name)} (${dur(a.official || a.elapsed || a.moving)})`);
   const newPlaces = Object.keys(placeFirst).filter(p => placeFirst[p] === y), newCountries = Object.keys(countryFirst).filter(c => countryFirst[c] === y);
   const row = (l, v) => v ? `<span>${l}</span><div>${v}</div>` : '';
-  const desc = a => a && `${esc(a.name)} · ${a.km.toFixed(1)} km · ${dateFr(a.start)}`;
+  const desc = a => a && `${esc(a.name)} · ${a.km.toFixed(1)} km · ${dateFmt(a.start)}`;
   document.getElementById('sumHl').innerHTML =
-    row('Plus longue course', desc(longest('Run'))) + row('Plus longue sortie vélo', desc(longest('Ride'))) +
-    row('Meilleur mois', mk[bm] ? `${MONTHS[bm]} · ${fmt(mk[bm])} km` : '') +
-    row('Plus grosse semaine', bw_ && `semaine du ${dateFr(bw_[0])} · ${fmt(bw_[1])} km`) +
-    row('Records encore valables', prs.join(' · ')) + row('Courses officielles', races.join(' · ')) +
-    row('Nouveaux lieux', newPlaces.join(', ')) + row('Nouveaux pays', newCountries.join(', ')) ||
-    '<span class="muted">Rien pour cette année.</span>';
-  document.getElementById('sumMap').onclick = () => { show('map'); state.year = y; state.sport = 'Tout'; renderUI(); draw(); goTo(places.find(p => p[0] === 'Tout')); };
+    row('Longest run', desc(longest('Run'))) + row('Longest ride', desc(longest('Ride'))) +
+    row('Best month', mk[bm] ? `${MONTHS[bm]} · ${fmt(mk[bm])} km` : '') +
+    row('Biggest week', bw_ && `week of ${dateFmt(bw_[0])} · ${fmt(bw_[1])} km`) +
+    row('Records still standing', prs.join(' · ')) + row('Races', races.join(' · ')) +
+    row('New places', newPlaces.join(', ')) + row('New countries', newCountries.join(', ')) ||
+    '<span class="muted">Nothing this year.</span>';
+  document.getElementById('sumMap').onclick = () => { show('map'); state.year = y; state.sport = 'All'; renderUI(); draw(); goTo(places.find(p => p[0] === 'All')); };
 };
 if (saved.tab && saved.tab !== 'map' && document.getElementById(saved.tab)) show(saved.tab);
 </script>

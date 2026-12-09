@@ -3,7 +3,7 @@
 Sources, all in this folder (all optional, all gitignored):
 - tracks-synced.json : made by strava_sync.py (Strava's free API), full-detail tracks + stats
 - tracks-strava-*.json : optional one-off exports (list of {id, name, sport, date, km, polyline})
-- samsung.json : old workouts from Samsung Health (made by import_samsung.py)
+- samsung.json, import-garmin.json, import-apple.json : workouts from other apps (import_*.py)
 - manual-additions.json : hand-made tracks, pins, races, duplicate overrides (see manual-additions.example.json)
 - config.json : places for the "Aller à" chips, countries, start view (see config.example.json)
 - add-tracks/ : drop files here (Strava archive, Garmin exports...). Supports
@@ -11,7 +11,7 @@ Sources, all in this folder (all optional, all gitignored):
   A file named <strava activity id>.gpx replaces the low-res Strava version of that activity.
 
 Run: double-click update-heatmap.bat (or `python build_heatmap.py`).
-Demo with fake data: `python build_heatmap.py --demo` -> heatmap-demo.html
+Demo with fake data: `python build_heatmap.py --demo` -> docs/index.html (the GitHub Pages demo)
 No internet needed to build; the page needs internet only for the map background.
 """
 import glob, gzip, json, os, re, sys, xml.etree.ElementTree as ET
@@ -229,9 +229,12 @@ def main(data_dir=HERE, out=OUT):
         for t in man.get("tracks", []):
             tracks.setdefault(str(t["id"]), t)   # a real GPS version always wins
         pins = man.get("pins", [])
-    # old workouts from Samsung Health (made by import_samsung.py), only those not on Strava
-    sh_path = os.path.join(HERE, "samsung.json")
-    samsung = json.load(open(sh_path, encoding="utf-8")) if os.path.exists(sh_path) else {}
+    # workouts from other apps (import_samsung.py, import_garmin.py, import_apple_health.py), only those not on Strava
+    samsung = {"meta": {}, "tracks": {}}
+    for path in [os.path.join(HERE, "samsung.json")] + sorted(glob.glob(os.path.join(HERE, "import-*.json"))):
+        if os.path.exists(path):
+            part = json.load(open(path, encoding="utf-8"))
+            samsung["meta"].update(part.get("meta") or {}); samsung["tracks"].update(part.get("tracks") or {})
     for k, t in (samsung.get("tracks") or {}).items():
         tracks.setdefault(k, t)
     added, upgraded, skipped = 0, 0, []
@@ -287,7 +290,7 @@ def main(data_dir=HERE, out=OUT):
     html = html.replace("/*ACTS*/[]", json.dumps(acts, ensure_ascii=False))
     html = html.replace("/*EFFORTS*/{}", json.dumps(efforts, ensure_ascii=False))
     html = html.replace("/*CONFIG*/{}", json.dumps(load_config(HERE), ensure_ascii=False))
-    html = html.replace("__BUILT__", datetime.now().strftime("%d/%m/%Y %H:%M"))
+    html = html.replace("__BUILT__", datetime.now().strftime("%Y-%m-%d %H:%M"))
     open(out, "w", encoding="utf-8").write(html)
     print(f"Heatmap built: {len(data)} activities ({base} from exports, {n_sync} new from sync, "
           f"{added} new from files, {upgraded} replaced by files). Best efforts for {len(efforts)} runs. "
@@ -298,9 +301,18 @@ def main(data_dir=HERE, out=OUT):
 
 
 if __name__ == "__main__":
+    root = os.path.dirname(os.path.abspath(__file__))
+    out = OUT
     if "--demo" in sys.argv:
-        import make_demo_data
-        demo_dir = make_demo_data.main()
-        main(demo_dir, os.path.join(os.path.dirname(os.path.abspath(__file__)), "heatmap-demo.html"))
+        # demo with fake data in docs/ (served as the GitHub Pages live demo), with its own copy of lib/
+        import make_demo_data, shutil
+        docs = os.path.join(root, "docs")
+        shutil.copytree(os.path.join(root, "lib"), os.path.join(docs, "lib"), dirs_exist_ok=True)
+        shutil.copy(os.path.join(root, "app-logo.svg"), docs)
+        out = os.path.join(docs, "index.html")
+        main(make_demo_data.main(), out)
     else:
         main()
+    if "--open" in sys.argv:
+        import webbrowser
+        webbrowser.open("file://" + out)

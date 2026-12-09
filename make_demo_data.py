@@ -61,25 +61,26 @@ def main():
     races = {}
     day = datetime.now().replace(hour=7, minute=30, second=0, microsecond=0) - timedelta(days=730)
     aid = 1000
-    fitness = 1.0
+    first = day
     while day < datetime.now():
         day += timedelta(days=R.choice([1, 1, 2, 2, 3]))
         if day > datetime.now(): break
         aid += 1
         sport = R.choices(["Run", "Ride", "Hike", "Swim"], [6, 3, 1, 1])[0]
         start = day + timedelta(hours=R.choice([0, 3, 10, 11]), minutes=R.randint(0, 50))
-        fitness *= 0.9995   # slowly getting faster
+        x = (day - first).days / 730   # 0 -> 1 over two years: faster overall, with ups and downs
+        fitness = 1 - 0.1 * x + 0.05 * math.sin(x * 11)
         if sport == "Swim":   # no GPS: stats only
             km = round(R.uniform(1, 2.5), 2); moving = int(km * 1500)
             store["no_gps"].append(str(aid))
             store["meta"][str(aid)] = {"name": "Pool swim", "start": start.strftime("%Y-%m-%dT%H:%M"), "sport": "Swim",
                                        "km": km, "moving": moving, "elapsed": moving + 300, "elev": 0, "hr": 130, "gps": False, "race": False}
             continue
-        pts = jitter(R.choice(ROUTES[sport]))
+        race = sport == "Run" and R.random() < 0.04
+        pts = jitter(ROUTES["Run"][3] if race else R.choice(ROUTES[sport]))   # races: the 10 km out-and-back
         km = b.km(pts)
         pace = {"Run": 330, "Ride": 130, "Hike": 720}[sport] * fitness * R.uniform(.92, 1.12)   # seconds per km
         moving = int(km * pace)
-        race = sport == "Run" and R.random() < 0.04
         name = ("City 10K" if race else R.choice(NAMES[sport]))
         store["tracks"][str(aid)] = {"id": str(aid), "name": name, "date": start.strftime("%Y-%m-%d"), "sport": sport,
                                      "km": km, "polyline": b.encode_polyline(b.thin(pts))}
@@ -87,7 +88,7 @@ def main():
                                    "moving": moving, "elapsed": int(moving * 1.05), "elev": int(km * R.uniform(3, 15)),
                                    "hr": round(R.uniform(135, 165), 1), "gps": True, "race": race}
         if sport == "Run":
-            store["efforts"][str(aid)] = [[n, int(d * pace * (d / km) ** .06 * (0.97 if race else 1))]
+            store["efforts"][str(aid)] = [[n, int(d * pace * (d / km) ** .06 * (0.97 if race else 1) * R.uniform(.94, 1.04))]
                                           for n, d in EFFORT_DIST if d <= km]
         if race: races[str(aid)] = None
     store["all_ids"] = sorted(store["meta"])
@@ -96,9 +97,9 @@ def main():
              "note": "No GPS: shown as a pin"}]
     ctr_n, ctr_e = CENTER
     config = {"places": [
-        {"name": "Centre", "bounds": [[ctr_n - 0.03, ctr_e - 0.05], [ctr_n + 0.03, ctr_e + 0.05]], "country": "Canada"},
-        {"name": "Nord", "bounds": [[ctr_n + 0.03, ctr_e - 0.1], [ctr_n + 0.2, ctr_e + 0.1]], "country": "Canada"},
-        {"name": "Région", "bounds": [[ctr_n - 0.3, ctr_e - 0.4], [ctr_n + 0.4, ctr_e + 0.4]]}],
+        {"name": "Downtown", "bounds": [[ctr_n - 0.03, ctr_e - 0.05], [ctr_n + 0.03, ctr_e + 0.05]], "country": "Canada"},
+        {"name": "North Shore", "bounds": [[ctr_n + 0.03, ctr_e - 0.1], [ctr_n + 0.2, ctr_e + 0.1]], "country": "Canada"},
+        {"name": "Region", "bounds": [[ctr_n - 0.3, ctr_e - 0.4], [ctr_n + 0.4, ctr_e + 0.4]]}],
         "countries": [{"name": "Canada", "boxes": [[[48.3, -139], [60, -114]]]}]}
     json.dump(store, open(os.path.join(OUT, "tracks-synced.json"), "w", encoding="utf-8"))
     json.dump({"pins": pins, "races": races}, open(os.path.join(OUT, "manual-additions.json"), "w", encoding="utf-8"))

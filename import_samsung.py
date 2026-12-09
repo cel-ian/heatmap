@@ -1,4 +1,6 @@
-"""Import old workouts from a Samsung Health export into the heatmap (run once per export).
+"""Import workouts from a Samsung Health export into the heatmap (run once per export).
+
+On the phone: Samsung Health > Settings > Download personal data.
 
 Put the export folder (samsunghealth_...) in add-samsung/, then run:  python import_samsung.py
 Writes samsung.json, which build_heatmap.py merges with the Strava data.
@@ -15,7 +17,7 @@ import build_heatmap as b
 
 P = "com.samsung.health.exercise."
 SPORT = {"1002": "Run", "11007": "Ride", "13001": "Hike", "14001": "Swim", "16002": "AlpineSki", "16008": "AlpineSki"}
-NAME = {"Run": "Course à pied", "Ride": "Sortie vélo", "Hike": "Randonnée", "Swim": "Natation", "AlpineSki": "Ski"}
+NAME = {"Run": "Run", "Ride": "Ride", "Hike": "Hike", "Swim": "Swim", "AlpineSki": "Ski"}
 
 
 def local_time(d):
