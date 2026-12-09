@@ -1,0 +1,742 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Heatmap</title>
+<link rel="icon" type="image/svg+xml" href="app-logo.svg">
+<link rel="stylesheet" href="lib/leaflet.css">
+<script src="lib/leaflet.js"></script>
+<style>
+  html, body, #map { margin: 0; height: 100%; background: #111; }
+  body { font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .panel {
+    position: absolute; z-index: 1000; top: 14px; width: 270px; max-height: calc(100% - 60px); overflow: auto;
+    background: rgba(18,18,18,.88); color: #eee; border-radius: 12px; padding: 14px 16px;
+    box-shadow: 0 4px 18px rgba(0,0,0,.4); backdrop-filter: blur(4px);
+  }
+  #panel { left: 14px; }
+  #statsPanel { right: 14px; width: 260px; }
+  .panel h1 { margin: 0 0 2px; font-size: 18px; }
+  .panel h2 { margin: 0 0 2px; font-size: 16px; }
+  .sub { color: #999; font-size: 12px; margin-bottom: 10px; }
+  .stats { display: flex; gap: 16px; margin: 8px 0 12px; }
+  .stats b { display: block; font-size: 20px; color: #fc5200; }
+  .stats span { font-size: 11px; color: #aaa; text-transform: uppercase; letter-spacing: .04em; }
+  .label { font-size: 11px; color: #aaa; text-transform: uppercase; letter-spacing: .04em; margin: 12px 0 5px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip {
+    border: 1px solid #444; background: #222; color: #ddd; border-radius: 999px;
+    padding: 4px 10px; cursor: pointer; font-size: 13px;
+  }
+  .chip.on { background: #fc5200; border-color: #fc5200; color: #fff; }
+  .chip:hover { border-color: #fc5200; }
+  .hide { position: absolute; top: 10px; right: 12px; background: none; border: 0; color: #888; cursor: pointer; font-size: 16px; }
+  .collapsed > :not(h1):not(h2):not(.hide) { display: none; }
+  .leaflet-popup-content { font-size: 13px; }
+  /* stats */
+  .kv { display: grid; grid-template-columns: 1fr auto; gap: 3px 10px; font-size: 13px; }
+  .kv span { color: #aaa; }
+  .kv b { font-weight: 600; text-align: right; }
+  .bars { display: grid; grid-template-columns: 82px 1fr 46px; gap: 4px 8px; align-items: center; font-size: 12px; }
+  .bars .n { color: #ccc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .bars .v { color: #ddd; text-align: right; font-variant-numeric: tabular-nums; }
+  .track { height: 8px; }
+  .bar { height: 8px; background: #fc5200; border-radius: 0 4px 4px 0; min-width: 2px; }
+  .bar:hover, .col:hover { background: #ff8a4c; }
+  .weeks { display: flex; align-items: flex-end; gap: 2px; height: 60px; border-bottom: 1px solid #444; }
+  .col { flex: 1; background: #fc5200; border-radius: 4px 4px 0 0; min-height: 1px; }
+  .axis { display: flex; justify-content: space-between; font-size: 11px; color: #888; margin-top: 3px; }
+  .note { font-size: 11px; color: #777; margin-top: 12px; }
+  .pin { width: 28px; height: 28px; border-radius: 50%; background: #fc5200; color: #fff; display: grid; place-items: center; font-size: 16px; box-shadow: 0 0 0 2px #111; }
+  @media (max-width: 700px) { #statsPanel { display: none; } }
+  /* ---------- tabs + full-page views (Calendrier, Records, Bilan) ---------- */
+  .tabs { position: absolute; z-index: 2000; top: 14px; left: 50%; transform: translateX(-50%); display: flex; gap: 2px;
+          background: rgba(18,18,18,.92); padding: 4px; border-radius: 999px; box-shadow: 0 4px 18px rgba(0,0,0,.4); }
+  .tab { border: 0; background: none; color: #ccc; padding: 6px 14px; border-radius: 999px; cursor: pointer; font: inherit; font-size: 13px; }
+  .tab:hover { color: #fff; }
+  .tab.on { background: #fc5200; color: #fff; }
+  .view { position: absolute; inset: 0; z-index: 1500; background: #141414; color: #eee; overflow: auto; padding: 70px 24px 48px; display: none; }
+  .view.on { display: block; }
+  body.inview::before { content: ''; position: fixed; top: 0; left: 0; right: 0; height: 62px; background: #141414; z-index: 1600; }
+  .view { padding-top: 76px; scroll-padding-top: 70px; }
+  .wrap { max-width: 1040px; margin: 0 auto; }
+  .view h2 { font-size: 22px; margin: 0 0 2px; }
+  .view .sub { font-size: 13px; }
+  .card { background: #1b1b1b; border-radius: 12px; padding: 16px 18px; margin-top: 14px; }
+  .card h3 { margin: 0 0 10px; font-size: 15px; font-weight: 600; }
+  .big { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin-top: 14px; }
+  .big div { background: #1b1b1b; border-radius: 12px; padding: 12px 14px; }
+  .big b { display: block; font-size: 26px; font-variant-numeric: tabular-nums; }
+  .big span { font-size: 12px; color: #999; }
+  .big small { color: #999; font-size: 12px; margin-left: 4px; }
+  table.rec { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 13px; }
+  table.rec th { text-align: left; color: #999; font-weight: 500; font-size: 12px; border-bottom: 1px solid #333; padding: 6px 8px; }
+  table.rec td { padding: 7px 8px; border-bottom: 1px solid #252525; }
+  table.rec tr.pick { cursor: pointer; }
+  table.rec tr.pick:hover td, table.rec tr.sel td { background: #232323; }
+  .badge { background: #fc5200; color: #fff; font-size: 10px; border-radius: 4px; padding: 1px 5px; margin-left: 6px; }
+  .muted { color: #888; }
+  .cal { display: grid; grid-template-columns: 40px repeat(31, minmax(0, 1fr)) 96px; gap: 3px; align-items: center; }
+  .cal .m { color: #aaa; font-size: 12px; }
+  .cal .h { color: #666; font-size: 10px; text-align: center; }
+  .cal .d { aspect-ratio: 1; display: grid; place-items: center; border-radius: 4px; background: #1f1f1f; }
+  .cal .d.we { background: #262626; }
+  .cal .d.x { background: none; }
+  .cal .d.act { cursor: pointer; }
+  .cal .d.act:hover { outline: 1px solid #fff; }
+  .cal .dot { border-radius: 50%; box-shadow: 0 0 0 2px #1b1b1b; }
+  .cal .tot { font-size: 12px; color: #ccc; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; font-size: 12px; color: #ccc; margin: 4px 0 12px; }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
+  .chart svg { width: 100%; height: auto; display: block; overflow: visible; }
+  .chart text { fill: #999; font-size: 11px; }
+  .hl { display: grid; grid-template-columns: 200px 1fr; gap: 6px 14px; font-size: 13px; }
+  .hl span { color: #999; }
+  .btn { border: 1px solid #fc5200; background: none; color: #fc5200; border-radius: 999px; padding: 6px 14px; cursor: pointer; font: inherit; font-size: 13px; }
+  .btn:hover { background: #fc5200; color: #fff; }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .cols .card { margin-top: 14px; }
+  @media (max-width: 800px) { .cols { grid-template-columns: 1fr; } .hl { grid-template-columns: 1fr; } }
+  #tip { position: fixed; z-index: 3000; pointer-events: none; background: #050505; color: #eee; border: 1px solid #333; border-radius: 8px;
+         padding: 7px 10px; font-size: 12px; max-width: 300px; display: none; box-shadow: 0 4px 14px rgba(0,0,0,.5); }
+  /* ---------- calm dark polish ---------- */
+  body { font: 14px/1.45 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+  .panel { background: rgba(22,22,22,.94); border: 1px solid rgba(255,255,255,.06); box-shadow: 0 8px 30px rgba(0,0,0,.35); backdrop-filter: none; border-radius: 14px; padding: 16px 18px; }
+  .panel h1 { font-size: 17px; font-weight: 600; letter-spacing: -.01em; }
+  .panel h2 { font-size: 15px; font-weight: 600; }
+  .sub { color: #7d7d7d; }
+  .stats { gap: 22px; margin: 10px 0 6px; }
+  .stats b { font-size: 26px; font-weight: 600; letter-spacing: -.02em; color: #fff; font-variant-numeric: tabular-nums; }
+  .stats span { text-transform: none; letter-spacing: 0; font-size: 12px; color: #8a8a8a; }
+  .label { text-transform: none; letter-spacing: 0; font-size: 12px; color: #8a8a8a; margin: 16px 0 6px; }
+  .chips { gap: 4px; }
+  .chip { border: 0; background: #242424; color: #cfcfcf; border-radius: 7px; padding: 4px 9px; font-size: 12.5px; transition: background .12s; }
+  .chip:hover { background: #2f2f2f; border: 0; }
+  .chip.on { background: #fc5200; color: #fff; }
+  /* Style + Fond de carte: one segmented control each */
+  #styles, #bases { display: inline-flex; gap: 2px; background: #1c1c1c; border: 1px solid #2a2a2a; border-radius: 9px; padding: 2px; }
+  #styles .chip, #bases .chip { background: none; color: #aaa; }
+  #styles .chip.on, #bases .chip.on { background: #383838; color: #fff; }
+  .kv { gap: 5px 10px; }
+  .kv span { color: #8a8a8a; }
+  .bar, .col { background: #fc5200; opacity: .9; }
+  .weeks { border-bottom-color: #333; }
+  .hide { color: #666; }
+  .hide:hover { color: #ddd; }
+  .tabs { background: rgba(22,22,22,.94); border: 1px solid rgba(255,255,255,.06); }
+  .tab { font-size: 13px; padding: 6px 15px; }
+  .tab.on { background: #fff; color: #111; font-weight: 600; }
+  .view h2 { font-weight: 600; letter-spacing: -.01em; }
+  .card, .big div { background: #1a1a1a; border: 1px solid #222; }
+  .big b { font-weight: 600; letter-spacing: -.02em; }
+  .pin { width: 26px; height: 26px; box-shadow: 0 0 0 3px rgba(20,20,20,.9); }
+  * { scrollbar-width: thin; scrollbar-color: #3a3a3a transparent; }
+  /* Leaflet controls and popups in the same dark style */
+  .leaflet-bar { border: 1px solid rgba(255,255,255,.08) !important; box-shadow: 0 4px 14px rgba(0,0,0,.35) !important; border-radius: 10px !important; overflow: hidden; }
+  .leaflet-bar a { background: #1b1b1b; color: #ddd; border-bottom-color: #2c2c2c; }
+  .leaflet-bar a:hover { background: #262626; color: #fff; }
+  .leaflet-popup-content-wrapper, .leaflet-popup-tip { background: #1b1b1b; color: #eee; box-shadow: 0 6px 20px rgba(0,0,0,.45); }
+  .leaflet-popup-content-wrapper { border-radius: 10px; }
+  .leaflet-container a.leaflet-popup-close-button { color: #888; }
+</style>
+</head>
+<body>
+<div id="map"></div>
+<nav class="tabs" id="tabs">
+  <button class="tab on" data-v="map">Carte</button>
+  <button class="tab" data-v="calView">Calendrier</button>
+  <button class="tab" data-v="recView">Records</button>
+  <button class="tab" data-v="sumView">Bilan</button>
+</nav>
+<section class="view" id="calView"><div class="wrap">
+  <h2>Calendrier</h2>
+  <div class="sub">Taille = km · couleur = sport · clique un jour pour le voir sur la carte</div>
+  <div class="chips" id="calYears" style="margin:10px 0"></div>
+  <div class="legend" id="calLegend"></div>
+  <div class="card"><div class="cal" id="cal"></div></div>
+</div></section>
+<section class="view" id="recView"><div class="wrap">
+  <h2>Records personnels</h2>
+  <div class="sub" id="recSub"></div>
+  <div class="card"><table class="rec" id="recTable"></table></div>
+  <div class="card"><h3 id="progTitle"></h3><div class="chips" id="progDist" style="margin-bottom:10px"></div><div class="chart" id="prog"></div></div>
+  <div class="card"><h3>Courses officielles</h3><table class="rec" id="races"></table></div>
+</div></section>
+<section class="view" id="sumView"><div class="wrap">
+  <h2 id="sumTitle">Bilan</h2>
+  <div class="sub" id="sumSub"></div>
+  <div class="chips" id="sumYears" style="margin:10px 0"></div>
+  <div class="big" id="sumBig"></div>
+  <div class="cols">
+    <div class="card"><h3>Par sport</h3><div class="bars" id="sumSport" style="grid-template-columns:90px 1fr 120px"></div></div>
+    <div class="card"><h3>km par mois</h3><div class="chart" id="sumMonths"></div></div>
+  </div>
+  <div class="card"><h3>km par mois, depuis le début</h3><div class="chart" id="sumAll"></div></div>
+  <div class="card"><h3>Moments forts</h3><div class="hl" id="sumHl"></div>
+    <div style="margin-top:14px"><button class="btn" id="sumMap">Voir l'année sur la carte</button></div></div>
+</div></section>
+<div id="tip"></div>
+<div class="panel" id="panel">
+  <button class="hide" title="Réduire">–</button>
+  <h1>Heatmap</h1>
+  <div class="sub">Mise à jour le __BUILT__</div>
+  <div class="stats">
+    <div><b id="n">0</b><span>activités</span></div>
+    <div><b id="km">0</b><span>km</span></div>
+  </div>
+  <div class="label">Aller à</div>
+  <div class="chips" id="places"></div>
+  <div class="label">Sport</div>
+  <div class="chips" id="sports"></div>
+  <div class="label">Année</div>
+  <div class="chips" id="years"></div>
+  <div class="label">Style</div>
+  <div class="chips" id="styles"></div>
+  <div class="label">Fond de carte</div>
+  <div class="chips" id="bases"></div>
+</div>
+<div class="panel" id="statsPanel">
+  <button class="hide" title="Réduire">–</button>
+  <h2>Stats</h2>
+  <div class="sub" id="statsSub"></div>
+  <div class="kv" id="kv"></div>
+  <div class="label">12 dernières semaines (km)</div>
+  <div class="weeks" id="weeks"></div>
+  <div class="axis"><span id="wStart"></span><span>cette sem.</span></div>
+  <div class="label">km par année</div>
+  <div class="bars" id="byYear"></div>
+  <div class="label">km par lieu</div>
+  <div class="bars" id="byPlace"></div>
+</div>
+<script>
+const DATA = /*DATA*/[];
+const PINS = /*PINS*/[];
+const ACTS = /*ACTS*/[];      // every activity (with or without GPS): stats from the Strava sync
+const EFFORTS = /*EFFORTS*/{};  // best efforts per run: { id: [[name, seconds], ...] }
+const CONFIG = /*CONFIG*/{};    // config.json: places ("Aller à" chips), countries, start view
+
+// Decode Google/Strava encoded polylines
+function decode(str) {
+  let i = 0, lat = 0, lng = 0, out = [];
+  while (i < str.length) {
+    for (const k of [0, 1]) {
+      let b, shift = 0, result = 0;
+      do { b = str.charCodeAt(i++) - 63; result |= (b & 0x1f) << shift; shift += 5; } while (b >= 0x20);
+      const d = (result & 1) ? ~(result >> 1) : (result >> 1);
+      if (k === 0) lat += d; else lng += d;
+    }
+    out.push([lat / 1e5, lng / 1e5]);
+  }
+  return out;
+}
+
+const map = L.map('map', { preferCanvas: true, zoomControl: false, attributionControl: false });
+L.control.zoom({ position: 'bottomright' }).addTo(map);
+// Free map backgrounds, no API key needed
+const esri = 'Tiles &copy; Esri, HERE, Garmin, &copy; OpenStreetMap contributors';
+const esriUrl = n => `https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/${n}/MapServer/tile/{z}/{y}/{x}`;
+const bases = {
+  'Sombre': L.tileLayer(esriUrl('World_Dark_Gray_Base'), { attribution: esri, maxNativeZoom: 16, maxZoom: 18 }),
+  'Clair': L.tileLayer(esriUrl('World_Light_Gray_Base'), { attribution: esri, maxNativeZoom: 16, maxZoom: 18 }),
+  'Plan': L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', { attribution: esri, maxNativeZoom: 18, maxZoom: 18 }),
+};
+let base = bases['Sombre'].addTo(map);
+
+const renderer = L.canvas({ padding: 0.5 });
+const tracks = DATA.map(t => {
+  const coords = decode(t.polyline);
+  return { ...t, year: (t.date || '????').slice(0, 4), coords, bounds: L.latLngBounds(coords) };
+});
+const group = L.layerGroup().addTo(map);
+
+// ---------- Glow heat layer: counts how many activities cover each pixel ----------
+// Each activity adds a fixed amount to the red channel ('lighter' blending), then the
+// count is turned into colours: 1 pass = dark red ... many passes = yellow-white.
+const STEP = 12;                 // added per activity; 255/12 = ~21 passes to max out
+function palette(stops) {
+  const p = [];
+  for (let i = 0; i < 256; i++) {
+    const t = i / 255; let k = 0; while (stops[k + 1][0] < t) k++;
+    const [t0, c0] = stops[k], [t1, c1] = stops[k + 1], f = (t - t0) / (t1 - t0);
+    p.push(c0.map((v, j) => Math.round(v + (c1[j] - v) * f)));
+  }
+  return p;
+}
+// orange glow on the grey maps; deep violet on the colourful "Plan" map (its roads are orange)
+const PALETTE = palette([[0, [120, 20, 0]], [0.35, [214, 46, 0]], [0.6, [252, 82, 0]], [0.82, [255, 179, 0]], [1, [255, 246, 208]]]);
+const PALETTE_PLAN = palette([[0, [150, 110, 250]], [0.45, [109, 40, 217]], [1, [46, 16, 101]]]);
+const onPlan = () => base === bases['Plan'];
+const HeatLayer = L.Layer.extend({
+  onAdd(m) {
+    this._c = L.DomUtil.create('canvas', 'leaflet-zoom-hide');
+    this._c.style.pointerEvents = 'none';
+    m.getPanes().overlayPane.appendChild(this._c);
+    m.on('moveend zoomend resize', this._reset, this);
+    this._reset();
+  },
+  onRemove(m) { this._c.remove(); m.off('moveend zoomend resize', this._reset, this); },
+  setTracks(list) { this._tracks = list; if (this._map) this._reset(); },
+  _reset() {
+    const m = this._map, s = m.getSize(), dpr = window.devicePixelRatio || 1, c = this._c;
+    L.DomUtil.setPosition(c, m.containerPointToLayerPoint([0, 0]));
+    c.width = s.x * dpr; c.height = s.y * dpr; c.style.width = s.x + 'px'; c.style.height = s.y + 'px';
+    const ctx = c.getContext('2d', { willReadFrequently: true });
+    ctx.clearRect(0, 0, c.width, c.height);
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.strokeStyle = `rgb(${STEP},0,0)`;
+    ctx.lineWidth = (m.getZoom() >= 14 ? 3 : 2) * dpr;
+    ctx.lineJoin = ctx.lineCap = 'round';
+    const view = m.getBounds().pad(0.2);
+    for (const t of this._tracks || []) {
+      if (!view.intersects(t.bounds)) continue;
+      ctx.beginPath();
+      t.coords.forEach((ll, i) => {
+        const p = m.latLngToContainerPoint(ll);
+        i ? ctx.lineTo(p.x * dpr, p.y * dpr) : ctx.moveTo(p.x * dpr, p.y * dpr);
+      });
+      ctx.stroke();      // one stroke per activity: laps on the same path count once
+    }
+    const img = ctx.getImageData(0, 0, c.width, c.height), d = img.data, maxN = 255 / STEP, pal = onPlan() ? PALETTE_PLAN : PALETTE;
+    for (let i = 0; i < d.length; i += 4) {
+      const v = d[i];
+      if (!v) { d[i + 3] = 0; continue; }
+      const n = v / STEP;                                   // number of activities here
+      const t = Math.min(1, Math.log1p(n) / Math.log1p(maxN));
+      const [r, g, b] = pal[Math.round(t * 255)];
+      d[i] = r; d[i + 1] = g; d[i + 2] = b; d[i + 3] = Math.round(255 * Math.min(1, 0.55 + 0.45 * t) * Math.min(1, n));
+    }
+    ctx.putImageData(img, 0, 0);
+  },
+});
+const heat = new HeatLayer();
+
+const state = { sport: 'Tout', year: 'Tout', style: 'Chaleur' };
+// the app reopens where you left it: tab, filters, style, map background, position (saved in this browser only)
+const SAVE_KEY = 'heatmap.settings.v1';
+let saved = {}, currentTab = 'map';
+try { saved = JSON.parse(localStorage.getItem(SAVE_KEY) || '{}'); } catch (e) {}
+function saveSettings() {
+  try {
+    const c = map.getCenter();
+    localStorage.setItem(SAVE_KEY, JSON.stringify({ sport: state.sport, year: state.year, style: state.style, tab: currentTab,
+      base: Object.keys(bases).find(k => bases[k] === base), lat: c.lat, lng: c.lng, zoom: map.getZoom() }));
+  } catch (e) {}
+}
+const sportNames = { Run: 'Course', Ride: 'Vélo', Hike: 'Rando', Ski: 'Ski', Other: 'Autre' };
+const pinGroup = L.layerGroup().addTo(map);
+
+// Places: a box around each area (lat/lng), with its country, from config.json.
+// A place without a country is only a zoom shortcut (e.g. a whole continent). 'Tout' = zoom to everything.
+const places = [...(CONFIG.places || []).map(p => [p.name, p.bounds, p.country || null]), ['Tout', null, null]];
+const areaPlaces = places.filter(p => p[2]).map(p => [p[0], L.latLngBounds(p[1]), p[2]]);
+// Rough country lookup for activities outside the named places: config.json "countries" boxes
+const countryBoxes = (CONFIG.countries || []).flatMap(c => (c.boxes || []).map(b => [c.name, L.latLngBounds(b)]));
+function countryOf(lat, lng) {
+  const hit = countryBoxes.find(c => c[1].contains([lat, lng]));
+  return hit ? hit[0] : 'Autre';
+}
+for (const t of tracks) {
+  const hit = areaPlaces.find(p => p[1].contains(t.coords[0]));
+  t.place = hit ? hit[0] : 'Ailleurs';
+  t.country = hit ? hit[2] : countryOf(...t.coords[0]);
+}
+
+const keep = t => (state.sport === 'Tout' || t.sport === state.sport) &&
+                 (state.year === 'Tout' || (t.date || '').startsWith(state.year));
+function filtered() { return tracks.filter(keep); }
+
+function draw() {
+  group.clearLayers();
+  const list = filtered(), glow = state.style === 'Chaleur';
+  const dark = base === bases['Sombre'];
+  for (const t of list) {
+    // in glow mode the lines are invisible but still clickable
+    L.polyline(t.coords, {
+      renderer, color: onPlan() ? '#5b21b6' : '#fc5200', weight: glow ? 8 : (onPlan() ? 3 : 2.5), opacity: glow ? 0 : (dark ? 0.5 : onPlan() ? 0.8 : 0.6), lineJoin: 'round',
+      dashArray: t.approx ? '6 6' : null,          // dashed = route rebuilt by hand, not real GPS
+    }).bindPopup(`<b>${esc(t.name)}</b><br>${t.date} · ${sportNames[t.sport] || t.sport} · ${(t.km || 0).toFixed(1)} km` +
+                 (t.approx ? `<br><i>Itinéraire approximatif : ${esc(t.note || 'reconstruit')}</i>` : ''))
+      .addTo(group);
+  }
+  pinGroup.clearLayers();
+  for (const p of PINS.filter(keep)) {
+    L.marker([p.lat, p.lng], { icon: L.divIcon({ className: '', html: '<div class="pin"><svg viewBox="0 0 24 24" width="14" height="14"><path d="M3 20 10 8l4 6 2-3 5 9z" fill="#fff"/></svg></div>', iconSize: [28, 28], iconAnchor: [14, 14] }) })
+      .bindPopup(`<b>${esc(p.name)}</b><br>${esc(p.dates || p.date)}${p.km ? ' · ' + p.km + ' km' : ''}<br><i>${esc(p.note || '')}</i>`).addTo(pinGroup);
+  }
+  if (glow) { if (!map.hasLayer(heat)) heat.addTo(map); heat.setTracks(list); }
+  else if (map.hasLayer(heat)) map.removeLayer(heat);
+  const km = list.reduce((s, t) => s + (t.km || 0), 0);
+  document.getElementById('n').textContent = list.length;
+  document.getElementById('km').textContent = fmt(km);
+  drawStats(list);
+  saveSettings();
+}
+
+// ---------- Stats panel ----------
+const fmt = v => Math.round(v).toLocaleString('fr-FR');
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+function bars(el, rows) {
+  const max = Math.max(1, ...rows.map(r => r[1]));
+  document.getElementById(el).innerHTML = rows.map(([name, v, tip]) =>
+    `<span class="n" title="${esc(name)}">${esc(name)}</span>
+     <div class="track"><div class="bar" style="width:${(v / max * 100).toFixed(1)}%" title="${esc(tip || name + ' : ' + fmt(v) + ' km')}"></div></div>
+     <span class="v">${fmt(v)}</span>`).join('');
+}
+function monday(d) { const x = new Date(d); x.setHours(0, 0, 0, 0); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; }
+function drawStats(list) {
+  const sum = a => a.reduce((s, t) => s + (t.km || 0), 0);
+  const now = new Date(), ym = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+  const month = list.filter(t => t.date.startsWith(ym));
+  const longest = list.reduce((a, t) => (!a || t.km > a.km ? t : a), null);
+  const countries = new Set([...list, ...PINS.filter(keep)].map(t => t.country).filter(c => c && c !== 'Autre'));
+  const filt = [state.sport !== 'Tout' && (sportNames[state.sport] || state.sport), state.year !== 'Tout' && state.year].filter(Boolean);
+  document.getElementById('statsSub').textContent = filt.length ? 'Filtre : ' + filt.join(' · ') : 'Toutes les activités';
+  document.getElementById('kv').innerHTML = `
+    <span>Ce mois-ci</span><b>${fmt(sum(month))} km · ${month.length} act.</b>
+    <span>Moyenne / activité</span><b>${list.length ? (sum(list) / list.length).toFixed(1) : 0} km</b>
+    <span>Plus longue</span><b title="${longest ? esc(longest.name) + ' · ' + longest.date : ''}">${longest ? longest.km.toFixed(1) + ' km' : '–'}</b>
+    <span>Pays</span><b title="${esc([...countries].join(', '))}">${countries.size}</b>`;
+
+  // last 12 weeks, Monday to Sunday
+  const w0 = monday(now); w0.setDate(w0.getDate() - 7 * 11);
+  const weeks = Array.from({ length: 12 }, () => 0), cnt = Array.from({ length: 12 }, () => 0);
+  for (const t of list) {
+    const i = Math.floor((new Date(t.date + 'T12:00') - w0) / (7 * 864e5));
+    if (i >= 0 && i < 12) { weeks[i] += t.km || 0; cnt[i]++; }
+  }
+  const wmax = Math.max(1, ...weeks);
+  document.getElementById('weeks').innerHTML = weeks.map((v, i) => {
+    const d = new Date(w0); d.setDate(d.getDate() + 7 * i);
+    const tip = `Semaine du ${d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })} : ${v.toFixed(1)} km, ${cnt[i]} act.`;
+    return `<div class="col" style="height:${(v / wmax * 100).toFixed(1)}%" title="${tip}"></div>`;
+  }).join('');
+  document.getElementById('wStart').textContent = w0.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
+
+  const byYear = {};
+  for (const t of list) byYear[t.year] = (byYear[t.year] || 0) + (t.km || 0);
+  bars('byYear', Object.keys(byYear).sort().map(y => [y, byYear[y]]));
+  const byPlace = {};
+  for (const t of list) byPlace[t.place] = (byPlace[t.place] || 0) + (t.km || 0);
+  bars('byPlace', Object.entries(byPlace).sort((a, b) => b[1] - a[1]));
+}
+
+function chips(el, items, current, onPick) {
+  const box = document.getElementById(el);
+  box.innerHTML = '';
+  for (const [key, label] of items) {
+    const b = document.createElement('button');
+    b.className = 'chip' + (key === current ? ' on' : '');
+    b.textContent = label;
+    b.onclick = () => { onPick(key); };
+    box.appendChild(b);
+  }
+}
+
+function boundsOf(filter) {
+  const pts = tracks.filter(filter).flatMap(t => t.coords);
+  return pts.length ? L.latLngBounds(pts) : null;
+}
+// Zoom to the tracks inside a place box (or to everything)
+function goTo(p) {
+  const box = p[1] && L.latLngBounds(p[1]);
+  const b = boundsOf(t => !box || box.contains(t.coords[0]));
+  if (b) map.fitBounds(b, { padding: [30, 30] }); else if (box) map.fitBounds(box);
+}
+function renderUI() {
+  chips('places', places.map(p => [p[0], p[0]]), null, key => goTo(places.find(x => x[0] === key)));
+  const sports = ['Tout', ...new Set([...tracks, ...PINS].map(t => t.sport))];
+  chips('sports', sports.map(s => [s, s === 'Tout' ? 'Tout' : (sportNames[s] || s)]), state.sport, k => { state.sport = k; renderUI(); draw(); });
+  const years = ['Tout', ...[...new Set([...tracks, ...PINS].map(t => (t.date || '????').slice(0, 4)))].sort()];
+  chips('years', years.map(y => [y, y]), state.year, k => { state.year = k; renderUI(); draw(); });
+  chips('styles', [['Chaleur', 'Chaleur'], ['Lignes', 'Lignes']], state.style, k => { state.style = k; renderUI(); draw(); });
+  chips('bases', Object.keys(bases).map(k => [k, k]), Object.keys(bases).find(k => bases[k] === base), k => {
+    map.removeLayer(base); base = bases[k].addTo(map); renderUI(); draw();
+  });
+}
+
+document.querySelectorAll('.panel .hide').forEach(btn => btn.onclick = () => {
+  const p = btn.parentElement;
+  p.classList.toggle('collapsed');
+  btn.textContent = p.classList.contains('collapsed') ? '+' : '–';
+});
+
+// Start where the most recent activity is
+const last = tracks[tracks.length - 1];
+const home = last && places.find(p => p[2] && L.latLngBounds(p[1]).contains(last.coords[0]));
+if (saved.zoom != null) map.setView([saved.lat, saved.lng], saved.zoom);
+else if (home) goTo(home); else if (last) map.fitBounds(last.bounds);
+else if (CONFIG.start_view) map.setView(CONFIG.start_view.center, CONFIG.start_view.zoom || 11); else map.setView([20, 0], 2);
+// restore the saved filters only if they still exist
+const known = new Set([...tracks, ...PINS].flatMap(t => [t.sport, (t.date || '').slice(0, 4)]));
+if (saved.sport && (saved.sport === 'Tout' || known.has(saved.sport))) state.sport = saved.sport;
+if (saved.year && (saved.year === 'Tout' || known.has(saved.year))) state.year = saved.year;
+if (saved.style === 'Lignes' || saved.style === 'Chaleur') state.style = saved.style;
+if (saved.base && bases[saved.base] && bases[saved.base] !== base) { map.removeLayer(base); base = bases[saved.base].addTo(map); }
+renderUI();
+draw();
+map.on('moveend', saveSettings);
+
+// =================== Views: Calendrier, Records, Bilan ===================
+const CAL = { Run: ['Course', '#fc5200'], Ride: ['Vélo', '#338ced'], Swim: ['Natation', '#00a888'], Other: ['Autre', '#8c8c8c'] };
+const calKey = a => CAL[a.cal] ? a.cal : 'Other';            // Hike, Ski... fold into "Autre"
+const MONTHS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+const dur = s => { s = Math.round(s); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60;
+  return h ? `${h}:${String(m).padStart(2, '0')}:${String(x).padStart(2, '0')}` : `${m}:${String(x).padStart(2, '0')}`; };
+const pace = (sec, m) => m ? dur(sec / (m / 1000)) + ' /km' : '';
+const dateFr = d => new Date(d.slice(0, 10) + 'T12:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' });
+const actYear = a => a.start.slice(0, 4);
+const views = {};
+const kmOf = a => a.cal === 'Ski' ? 0 : (a.km || 0);   // ski km are mostly ski lifts: not counted
+const hiGroup = L.layerGroup().addTo(map);
+map.on('click', () => hiGroup.clearLayers());
+
+// one tooltip for everything: any element with data-tip shows it on hover
+const tipEl = document.getElementById('tip');
+document.addEventListener('mousemove', e => {
+  const el = e.target.closest && e.target.closest('[data-tip]');
+  if (!el) { tipEl.style.display = 'none'; return; }
+  tipEl.innerHTML = el.getAttribute('data-tip'); tipEl.style.display = 'block';
+  const w = tipEl.offsetWidth, h = tipEl.offsetHeight;
+  tipEl.style.left = Math.min(e.clientX + 14, innerWidth - w - 8) + 'px';
+  tipEl.style.top = (e.clientY + 16 + h > innerHeight ? e.clientY - h - 10 : e.clientY + 16) + 'px';
+});
+const attr = s => esc(s).replace(/'/g, '&#39;');
+
+function show(v) {
+  currentTab = v;
+  document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b.dataset.v === v));
+  document.querySelectorAll('.view').forEach(x => x.classList.toggle('on', x.id === v));
+  document.body.classList.toggle('inview', v !== 'map');
+  tipEl.style.display = 'none';
+  if (views[v]) views[v]();
+  saveSettings();
+}
+document.querySelectorAll('.tab').forEach(b => b.onclick = () => show(b.dataset.v));
+
+// show some activities on the map (from the calendar or the recap)
+function showOnMap(list) {
+  show('map');
+  const ids = new Set(list.map(a => String(a.id)));
+  const hit = tracks.filter(t => ids.has(String(t.id)));
+  if (!hit.length) return;
+  state.sport = 'Tout'; state.year = 'Tout'; renderUI(); draw();
+  // the chosen activities in white on top, popup open; cleared by a click on the map
+  hiGroup.clearLayers();
+  hit.forEach((t, i) => {
+    const l = L.polyline(t.coords, { color: '#fff', weight: 4, opacity: 0.95, dashArray: t.approx ? '6 6' : null })
+      .bindPopup(`<b>${esc(t.name)}</b><br>${t.date} · ${sportNames[t.sport] || t.sport} · ${(t.km || 0).toFixed(1)} km`).addTo(hiGroup);
+    if (i === 0) setTimeout(() => l.openPopup(), 350);
+  });
+  map.fitBounds(L.latLngBounds(hit.flatMap(t => t.coords)), { paddingTopLeft: [310, 70], paddingBottomRight: [300, 40] });
+}
+
+const allYears = [...new Set(ACTS.map(actYear))].sort();
+const thisYear = String(new Date().getFullYear());
+let calYear = allYears.includes(thisYear) ? thisYear : allYears[allYears.length - 1];
+let sumYear = calYear;
+
+// ---------- Calendrier ----------
+views.calView = () => {
+  chips('calYears', allYears.map(y => [y, y]), calYear, k => { calYear = k; views.calView(); });
+  const acts = ACTS.filter(a => actYear(a) === calYear);
+  const byDay = {};
+  for (const a of acts) (byDay[a.start.slice(0, 10)] ||= []).push(a);
+  const dayKm = d => d.reduce((s, a) => s + (kmOf(a)), 0);
+  const maxKm = Math.max(1, ...Object.values(byDay).map(dayKm));
+  const tot = {};
+  for (const a of acts) { const k = calKey(a); tot[k] ||= [0, 0]; tot[k][0] += kmOf(a); tot[k][1]++; }
+  document.getElementById('calLegend').innerHTML = Object.entries(CAL).filter(([k]) => tot[k]).map(([k, [n, c]]) =>
+    `<span><i style="background:${c}"></i>${n} · ${fmt(tot[k][0])} km · ${tot[k][1]} act.</span>`).join('') || '<span class="muted">Aucune activité</span>';
+  let h = '<span></span>' + Array.from({ length: 31 }, (_, i) => `<span class="h">${i + 1}</span>`).join('') + '<span></span>';
+  for (let m = 0; m < 12; m++) {
+    h += `<span class="m">${MONTHS[m]}</span>`;
+    let mk = 0, mn = 0;
+    for (let d = 1; d <= 31; d++) {
+      const dt = new Date(+calYear, m, d);
+      if (dt.getMonth() !== m) { h += '<span class="d x"></span>'; continue; }
+      const key = `${calYear}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+      const list = byDay[key], we = dt.getDay() % 6 === 0 ? ' we' : '';
+      if (!list) { h += `<span class="d${we}"></span>`; continue; }
+      const km = dayKm(list); mk += km; mn += list.length;
+      // colour of the sport with the most km (or time) that day
+      const main = list.slice().sort((a, b) => (b.km - a.km) || (b.moving - a.moving))[0];
+      const size = km ? 6 + 16 * Math.sqrt(km / maxKm) : 6;
+      const tip = `<b>${dateFr(key)}</b><br>` + list.map(a => `${esc(a.name)} · ${CAL[calKey(a)][0]}` +
+        (a.km ? ` · ${a.km.toFixed(1)} km${a.cal === 'Ski' ? ' (non compté)' : ''}` : '') + (a.moving ? ` · ${dur(a.moving)}` : '')).join('<br>');
+      h += `<span class="d act${we}" data-day="${key}" data-tip='${attr(tip)}'><span class="dot" style="width:${size.toFixed(1)}px;height:${size.toFixed(1)}px;background:${CAL[calKey(main)][1]}"></span></span>`;
+    }
+    h += `<span class="tot">${mn ? fmt(mk) + ' km · ' + mn : '<span class="muted">–</span>'}</span>`;
+  }
+  const cal = document.getElementById('cal');
+  cal.innerHTML = h;
+  cal.onclick = e => { const d = e.target.closest('[data-day]'); if (d) showOnMap(byDay[d.dataset.day]); };
+};
+
+// ---------- Records ----------
+const DIST = [['400m', 400, '400 m'], ['1/2 mile', 804.67, '½ mile'], ['1K', 1000, '1 km'], ['1 mile', 1609.34, '1 mile'],
+  ['2 mile', 3218.69, '2 miles'], ['5K', 5000, '5 km'], ['10K', 10000, '10 km'], ['15K', 15000, '15 km'], ['10 mile', 16093.4, '10 miles'],
+  ['20K', 20000, '20 km'], ['Half-Marathon', 21097.5, 'Semi-marathon'], ['30K', 30000, '30 km'], ['Marathon', 42195, 'Marathon']];
+const actById = Object.fromEntries(ACTS.map(a => [String(a.id), a]));
+const efforts = {};          // distance -> [{a, sec}] sorted by date
+// GPS glitches (tunnels, jumps) give impossible short efforts. A short effort (<= 1 mile) is set aside
+// when it is >12% faster than what a longer effort from another run predicts (Riegel: T2 = T1 x (d2/d1)^1.06).
+const DM = Object.fromEntries(DIST.map(([k, m]) => [k, m]));
+const allEff = Object.entries(EFFORTS).flatMap(([id, l]) => l.filter(([n]) => DM[n]).map(([n, sec]) => ({ id, n, sec })));
+const glitches = [];
+for (const [id, list] of Object.entries(EFFORTS)) {
+  const a = actById[id]; if (!a) continue;
+  for (const [name, sec] of list) {
+    if (!DM[name]) continue;
+    if (DM[name] <= 1609.34) {
+      const pred = Math.min(...allEff.filter(e => e.id !== id && DM[e.n] > DM[name]).map(e => e.sec * (DM[name] / DM[e.n]) ** 1.06));
+      if (sec < 0.88 * pred) { glitches.push({ a, name, sec }); continue; }
+    }
+    (efforts[name] ||= []).push({ a, sec });
+  }
+}
+for (const k in efforts) efforts[k].sort((x, y) => x.a.start < y.a.start ? -1 : 1);
+const best = k => efforts[k].reduce((b, e) => (!b || e.sec < b.sec ? e : b), null);
+let progDist = efforts['5K'] ? '5K' : (Object.keys(efforts)[0] || null);
+
+views.recView = () => {
+  const runs = ACTS.filter(a => a.cal === 'Run' && a.gps).length, done = Object.keys(EFFORTS).length;
+  const left = ACTS.filter(a => a.cal === 'Run' && a.gps && !(String(a.id) in EFFORTS)).length;
+  document.getElementById('recSub').textContent = `Meilleurs temps sur toutes tes courses depuis ${allYears[0] || '–'}.` +
+    (left > 0 ? ` ${left} courses encore à récupérer (sync horaire).` : '');
+  const recent = Date.now() - 30 * 864e5;
+  const rows = DIST.filter(([k]) => efforts[k]).map(([k, m, label]) => {
+    const b = best(k), isNew = new Date(b.a.start) > recent;
+    return `<tr class="pick${k === progDist ? ' sel' : ''}" data-k="${k}"><td>${label}</td><td><b>${dur(b.sec)}</b>${isNew ? '<span class="badge">nouveau</span>' : ''}</td>
+      <td>${pace(b.sec, m)}</td><td>${dateFr(b.a.start)}</td><td class="muted">${esc(b.a.name)}</td><td class="muted">${efforts[k].length}×</td></tr>`;
+  });
+  const tbl = document.getElementById('recTable');
+  tbl.innerHTML = rows.length ? '<tr><th>Distance</th><th>Record</th><th>Allure</th><th>Date</th><th>Activité</th><th>Essais</th></tr>' + rows.join('')
+    : '<tr><td class="muted">Pas encore de données : la sync horaire les récupère.</td></tr>';
+  if (glitches.length) tbl.innerHTML += `<tr><td colspan="6" class="muted" style="border:0;padding-top:12px">Écartés (erreur GPS probable, ex. tunnel) : ` +
+    glitches.map(g => `${DIST.find(d => d[0] === g.name)[2]} en ${dur(g.sec)} (${esc(g.a.name)}, ${dateFr(g.a.start)})`).join(' · ') + '</td></tr>';
+  tbl.onclick = e => { const r = e.target.closest('[data-k]'); if (r) { progDist = r.dataset.k; views.recView(); } };
+  chips('progDist', DIST.filter(([k]) => efforts[k]).map(([k, , l]) => [k, l]), progDist, k => { progDist = k; views.recView(); });
+  drawProgress();
+  const races = ACTS.filter(a => a.race && a.cal === 'Run').reverse();
+  document.getElementById('races').innerHTML = races.length
+    ? '<tr><th>Date</th><th>Course</th><th>Distance</th><th>Temps</th><th>Allure</th></tr>' + races.map(a =>
+      `<tr><td>${dateFr(a.start)}</td><td>${esc(a.name)}</td><td>${a.km.toFixed(2)} km</td><td><b>${dur(a.official || a.elapsed || a.moving)}</b></td><td>${pace(a.official || a.elapsed || a.moving, a.km * 1000)}</td></tr>`).join('')
+    : '<tr><td class="muted">Aucune course pour le moment.</td></tr>';
+};
+
+function drawProgress() {
+  const box = document.getElementById('prog'), title = document.getElementById('progTitle');
+  if (!progDist) { box.innerHTML = ''; title.textContent = 'Progression'; return; }
+  const [, meters, label] = DIST.find(d => d[0] === progDist), list = efforts[progDist];
+  title.textContent = `Progression · ${label}`;
+  const W = 1000, H = 300, L0 = 56, R0 = 16, T0 = 14, B0 = 30;
+  const t0 = new Date(list[0].a.start.slice(0, 10)).getTime(), t1 = Math.max(Date.now(), t0 + 30 * 864e5);
+  // scale: from the record to 1.5x the record (much slower efforts = easy runs/walks, hidden), round labels
+  const bestS = Math.min(...list.map(e => e.sec)), cap = bestS * 1.5;
+  const shown = list.filter(e => e.sec <= cap), hidden = list.length - shown.length;
+  const raw = Math.max(...shown.map(e => e.sec)) - bestS || 30;
+  const step = [5, 10, 15, 30, 60, 120, 300, 600, 900, 1800].find(v => raw / v <= 5) || 3600;
+  let lo = Math.floor((bestS - step * 0.3) / step) * step, hi = Math.ceil((bestS + raw + step * 0.3) / step) * step;
+  const X = t => L0 + (t - t0) / (t1 - t0) * (W - L0 - R0);
+  const Y = s => T0 + (Math.min(s, hi) - lo) / (hi - lo) * (H - T0 - B0);     // faster = higher up; off-scale points sit on the bottom edge
+  let g = '';
+  for (let s = lo; s <= hi + 0.1; s += step) {
+    g += `<line x1="${L0}" x2="${W - R0}" y1="${Y(s)}" y2="${Y(s)}" stroke="#2a2a2a"/><text x="${L0 - 8}" y="${Y(s) + 4}" text-anchor="end">${dur(s)}</text>`;
+  }
+  const d0 = new Date(t0); d0.setDate(1);
+  const span = (t1 - t0) / (30 * 864e5), stepM = span > 18 ? 6 : span > 8 ? 3 : 1;
+  for (let d = new Date(d0.getFullYear(), Math.ceil(d0.getMonth() / stepM) * stepM, 1); d.getTime() <= t1; d.setMonth(d.getMonth() + stepM)) {
+    if (d.getTime() < t0) continue;
+    g += `<text x="${X(d.getTime())}" y="${H - 8}" text-anchor="middle">${MONTHS[d.getMonth()]} ${String(d.getFullYear()).slice(2)}</text>`;
+  }
+  // best-so-far step line + every effort as a dot
+  let bestSec = Infinity, path = '', dots = '';
+  for (const e of list) {
+    const x = X(new Date(e.a.start.slice(0, 10)).getTime()), pr = e.sec < bestSec;
+    if (e.sec > cap && !pr) continue;
+    if (pr) { path += path ? ` H${x.toFixed(1)} V${Y(e.sec).toFixed(1)}` : `M${x.toFixed(1)} ${Y(e.sec).toFixed(1)}`; bestSec = e.sec; }
+    const tip = `<b>${dur(e.sec)}</b> · ${pace(e.sec, meters)}${pr ? ' · <b style="color:#fc5200">record</b>' : ''}<br>${dateFr(e.a.start)} · ${esc(e.a.name)}`;
+    dots += `<circle cx="${x.toFixed(1)}" cy="${Y(e.sec).toFixed(1)}" r="${pr ? 4.5 : 3.5}" fill="${pr ? '#fc5200' : '#6b6b6b'}" stroke="#1b1b1b" stroke-width="2"/>` +
+            `<circle cx="${x.toFixed(1)}" cy="${Y(e.sec).toFixed(1)}" r="10" fill="transparent" data-tip='${attr(tip)}'/>`;
+  }
+  path += ` H${X(t1).toFixed(1)}`;
+  box.innerHTML = `<svg viewBox="0 0 ${W} ${H}">${g}<path d="${path}" fill="none" stroke="#fc5200" stroke-width="2"/>${dots}</svg>
+    <div class="legend" style="margin:8px 0 0"><span><i style="background:#fc5200"></i>record du moment (ligne = meilleur temps à date)</span><span><i style="background:#6b6b6b"></i>autres essais</span><span class="muted">plus rapide = plus haut</span>${hidden ? `<span class="muted">${hidden} essai${hidden > 1 ? 's' : ''} lent${hidden > 1 ? 's' : ''} (>1,5× le record) masqué${hidden > 1 ? 's' : ''}</span>` : ''}</div>`;
+}
+
+// ---------- Bilan ----------
+const firstYear = (items, key) => { const f = {}; for (const t of items) { const k = key(t), y = (t.date || '').slice(0, 4); if (k && y && (!f[k] || y < f[k])) f[k] = y; } return f; };
+const placeFirst = firstYear(tracks, t => t.place !== 'Ailleurs' && t.place);
+const countryFirst = firstYear([...tracks, ...PINS], t => t.country !== 'Autre' && t.country);
+
+views.sumView = () => {
+  chips('sumYears', allYears.map(y => [y, y]), sumYear, k => { sumYear = k; views.sumView(); });
+  const y = sumYear, acts = ACTS.filter(a => actYear(a) === y), prev = ACTS.filter(a => actYear(a) === String(+y - 1));
+  const km = l => l.reduce((s, a) => s + (kmOf(a)), 0), hrs = l => l.reduce((s, a) => s + (a.moving || 0), 0) / 3600;
+  const countries = new Set([...tracks, ...PINS].filter(t => (t.date || '').startsWith(y)).map(t => t.country).filter(c => c && c !== 'Autre'));
+  const days = new Set(acts.map(a => a.start.slice(0, 10))).size;
+  document.getElementById('sumTitle').textContent = `Bilan ${y}`;
+  document.getElementById('sumSub').textContent = (y === thisYear ? 'Année en cours. ' : '') + 'Toutes les activités, avec ou sans GPS (km de ski non comptés).';
+  const diff = prev.length ? Math.round((km(acts) / km(prev) - 1) * 100) : null;
+  document.getElementById('sumBig').innerHTML = [
+    [fmt(km(acts)) + (diff !== null ? `<small>${diff >= 0 ? '+' : ''}${diff}% vs ${+y - 1}</small>` : ''), 'km'],
+    [acts.length, 'activités'], [fmt(hrs(acts)), 'heures'], [fmt(acts.reduce((s, a) => s + (a.elev || 0), 0)), 'm de dénivelé'],
+    [days, 'jours actifs'], [countries.size, countries.size > 1 ? 'pays' : 'pays']]
+    .map(([v, l]) => `<div><b>${v}</b><span>${l}</span></div>`).join('');
+  // by sport
+  const bySport = {};
+  for (const a of acts) { const k = calKey(a); bySport[k] ||= { km: 0, n: 0, h: 0 }; bySport[k].km += kmOf(a); bySport[k].n++; bySport[k].h += (a.moving || 0) / 3600; }
+  const maxS = Math.max(1, ...Object.values(bySport).map(s => s.km));
+  document.getElementById('sumSport').innerHTML = Object.entries(CAL).filter(([k]) => bySport[k]).map(([k, [n, c]]) => {
+    const s = bySport[k];
+    return `<span class="n">${n}</span><div class="track"><div class="bar" style="width:${(s.km / maxS * 100).toFixed(1)}%;background:${c}" data-tip='${attr(`${n} : ${fmt(s.km)} km, ${s.n} act., ${fmt(s.h)} h`)}'></div></div><span class="v">${fmt(s.km)} km · ${s.n}</span>`;
+  }).join('') || '<span class="muted">Aucune activité</span>';
+  // km per month
+  const mk = Array(12).fill(0), mn = Array(12).fill(0);
+  for (const a of acts) { const m = +a.start.slice(5, 7) - 1; mk[m] += kmOf(a); mn[m]++; }
+  const mx = Math.max(1, ...mk), bm = mk.indexOf(Math.max(...mk)), W = 480, H = 170, bw = W / 12;
+  document.getElementById('sumMonths').innerHTML = `<svg viewBox="0 0 ${W} ${H + 18}">` + mk.map((v, i) => {
+    const h = v / mx * (H - 18), x = i * bw + 4;
+    return `<path d="M${x} ${H} V${H - h + 4} q0 -4 4 -4 H${x + bw - 12} q4 0 4 4 V${H} Z" fill="${i === bm && v ? '#fc5200' : '#5c5c5c'}" data-tip='${attr(`${MONTHS[i]} ${y} : ${fmt(v)} km, ${mn[i]} act.`)}'/>` +
+      (i === bm && v ? `<text x="${x + bw / 2 - 4}" y="${H - h - 5}" text-anchor="middle" style="fill:#eee">${fmt(v)}</text>` : '') +
+      `<text x="${x + bw / 2 - 4}" y="${H + 14}" text-anchor="middle">${MONTHS[i].slice(0, 3)}</text>`;
+  }).join('') + `<line x1="0" x2="${W}" y1="${H}" y2="${H}" stroke="#444"/></svg>`;
+  // all-time months: the chosen year in orange, the others in grey
+  const first = ACTS.length ? ACTS[0].start.slice(0, 7) : thisYear + '-01', now_ = new Date();
+  const months = [];
+  for (let d = new Date(+first.slice(0, 4), +first.slice(5, 7) - 1, 1); d <= now_; d.setMonth(d.getMonth() + 1))
+    months.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`);
+  const allKm = Object.fromEntries(months.map(m => [m, 0])), allN = Object.fromEntries(months.map(m => [m, 0]));
+  for (const a of ACTS) { const m = a.start.slice(0, 7); if (m in allKm) { allKm[m] += kmOf(a); allN[m]++; } }
+  const AW = 1000, AH = 170, aw = AW / Math.max(1, months.length), amax = Math.max(1, ...Object.values(allKm));
+  document.getElementById('sumAll').innerHTML = `<svg viewBox="0 0 ${AW} ${AH + 20}">` + months.map((m, i) => {
+    const v = allKm[m], h = v / amax * (AH - 10), x = i * aw + 1, w = Math.max(2, aw - 3), on = m.startsWith(y);
+    const bar = v ? `<path d="M${x} ${AH} V${AH - h + Math.min(3, h)} q0 -${Math.min(3, h)} ${Math.min(3, w / 2)} -${Math.min(3, h)} H${x + w - Math.min(3, w / 2)} q${Math.min(3, w / 2)} 0 ${Math.min(3, w / 2)} ${Math.min(3, h)} V${AH} Z" fill="${on ? '#fc5200' : '#4d4d4d'}"/>` : '';
+    const hit = `<rect x="${i * aw}" y="0" width="${aw}" height="${AH}" fill="transparent" data-tip='${attr(`${MONTHS[+m.slice(5) - 1]} ${m.slice(0, 4)} : ${fmt(v)} km, ${allN[m]} act.`)}'/>`;
+    const lab = m.endsWith('-01') || i === 0 ? `<text x="${x}" y="${AH + 15}">${m.endsWith('-01') ? m.slice(0, 4) : MONTHS[+m.slice(5) - 1] + ' ' + m.slice(2, 4)}</text>` : '';
+    return bar + hit + lab;
+  }).join('') + `<line x1="0" x2="${AW}" y1="${AH}" y2="${AH}" stroke="#444"/></svg>`;
+  // highlights
+  const longest = cat => acts.filter(a => a.cal === cat).sort((a, b) => b.km - a.km)[0];
+  const weeks = {};
+  for (const a of acts) { const k = monday(new Date(a.start.slice(0, 10) + 'T12:00')).toISOString().slice(0, 10); weeks[k] = (weeks[k] || 0) + (kmOf(a)); }
+  const bw_ = Object.entries(weeks).sort((a, b) => b[1] - a[1])[0];
+  const prs = DIST.filter(([k]) => efforts[k]).map(([k, , l]) => { const b = best(k); return b.a.start.startsWith(y) ? `${l} ${dur(b.sec)}` : null; }).filter(Boolean);
+  const races = acts.filter(a => a.race && a.cal === 'Run').map(a => `${esc(a.name)} (${dur(a.official || a.elapsed || a.moving)})`);
+  const newPlaces = Object.keys(placeFirst).filter(p => placeFirst[p] === y), newCountries = Object.keys(countryFirst).filter(c => countryFirst[c] === y);
+  const row = (l, v) => v ? `<span>${l}</span><div>${v}</div>` : '';
+  const desc = a => a && `${esc(a.name)} · ${a.km.toFixed(1)} km · ${dateFr(a.start)}`;
+  document.getElementById('sumHl').innerHTML =
+    row('Plus longue course', desc(longest('Run'))) + row('Plus longue sortie vélo', desc(longest('Ride'))) +
+    row('Meilleur mois', mk[bm] ? `${MONTHS[bm]} · ${fmt(mk[bm])} km` : '') +
+    row('Plus grosse semaine', bw_ && `semaine du ${dateFr(bw_[0])} · ${fmt(bw_[1])} km`) +
+    row('Records encore valables', prs.join(' · ')) + row('Courses officielles', races.join(' · ')) +
+    row('Nouveaux lieux', newPlaces.join(', ')) + row('Nouveaux pays', newCountries.join(', ')) ||
+    '<span class="muted">Rien pour cette année.</span>';
+  document.getElementById('sumMap').onclick = () => { show('map'); state.year = y; state.sport = 'Tout'; renderUI(); draw(); goTo(places.find(p => p[0] === 'Tout')); };
+};
+if (saved.tab && saved.tab !== 'map' && document.getElementById(saved.tab)) show(saved.tab);
+</script>
+</body>
+</html>

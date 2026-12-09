@@ -1,0 +1,15 @@
+{
+  "_help": "Copy to manual-additions.json (gitignored). tracks: activities without GPS that you redraw by hand (approx: true = dashed line; polyline = Google encoded polyline). pins: activities without a track, shown as a marker (e.g. ski days). races: activity id -> official time in seconds (or null to use Strava's). race_km: distance for races without GPS. keep/hide: activity ids to force in or out of the duplicate rule.",
+  "tracks": [
+    {"id": "manual-1", "name": "Run with a dead watch", "sport": "Run", "date": "2025-05-01", "km": 8.0,
+     "approx": true, "note": "redrawn by hand", "polyline": "??_ibE_ibE"}
+  ],
+  "pins": [
+    {"name": "Ski week", "sport": "Ski", "date": "2025-02-10", "dates": "10-15 Feb 2025", "km": 0,
+     "lat": 0.0, "lng": 0.0, "country": "My country", "note": "no GPS"}
+  ],
+  "races": {"123": null, "456": 2400},
+  "race_km": {"456": 10.0},
+  "keep": [],
+  "hide": []
+}

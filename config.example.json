@@ -1,0 +1,13 @@
+{
+  "_help": "Copy to config.json (gitignored) and edit. places: chips in 'Aller à' and the 'km par lieu' stats. bounds = [[south, west], [north, east]]. A place without country is only a zoom shortcut. countries: boxes used to count countries for tracks outside your places. start_view: where the map opens when there is no data yet. mark_races_on_strava: let the sync set the 'Race' flag on your Strava runs (needs activity:write, run setup again after changing it).",
+  "places": [
+    {"name": "Home town", "bounds": [[0.0, 0.0], [0.1, 0.1]], "country": "My country"},
+    {"name": "Holidays", "bounds": [[1.0, 1.0], [1.3, 1.4]], "country": "Other country"},
+    {"name": "Continent", "bounds": [[-10, -10], [20, 20]]}
+  ],
+  "countries": [
+    {"name": "My country", "boxes": [[[-1, -1], [2, 2]]]}
+  ],
+  "start_view": {"center": [20, 0], "zoom": 2},
+  "mark_races_on_strava": false
+}

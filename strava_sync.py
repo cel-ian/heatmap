@@ -1,0 +1,258 @@
+"""Pull your new Strava activities (full GPS detail) and rebuild heatmap.html.
+
+Uses Strava's free official API (works without premium).
+- First time: double-click setup-sync.bat (asks for the API app's Client ID + Secret once).
+- After that: Windows Task Scheduler runs `pythonw strava_sync.py` every hour.
+
+Secrets live in .env next to this file (local only). Log: sync.log.
+Strava limits: 100 reads per 15 min, 1000 per day. The first run upgrades all past
+activities to full detail; if it hits the limit it stops and continues next hour.
+
+Optional: set "mark_races_on_strava": true in config.json (then run setup again) to let the
+sync set the "Race" flag on your Strava runs that look like races. Off by default: it
+changes your Strava account, so it needs the extra activity:write permission.
+"""
+import json, os, re, sys, time, urllib.error, urllib.parse, urllib.request, webbrowser
+from datetime import datetime
+from http.server import BaseHTTPRequestHandler, HTTPServer
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import build_heatmap  # noqa: E402
+
+ENV = os.path.join(HERE, ".env")
+STORE = os.path.join(HERE, "tracks-synced.json")
+LOG = os.path.join(HERE, "sync.log")
+API = "https://www.strava.com/api/v3"
+PORT = 8766
+TASK = "Strava heatmap sync"
+RUN_TYPES = ("Run", "TrailRun", "VirtualRun")
+EFFORTS_PER_RUN = 60   # stays under the 100 calls / 15 min limit
+# only with "mark_races_on_strava": true in config.json. Runs marked "Race" on Strava: the ones listed in manual-additions.json "races", plus new runs named like a race
+RACE_NAME = re.compile(r"(\d+\s?km d['’e u]|\bsemi\b|marathon|\bhalve\b|\bhalf\b|\b10\s?k\b|\bcross\b|\brace\b|course officielle)", re.I)
+NOT_RACE = re.compile(r"(pr[ée]pa|entra[iî]nement|training|[ée]chauffement|warm|cool|r[ée]cup|\bavec\b)", re.I)
+
+
+def log(msg):
+    line = f"{datetime.now():%Y-%m-%d %H:%M} {msg}"
+    try: print(line)
+    except Exception: pass  # pythonw has no console
+    with open(LOG, "a", encoding="utf-8") as f: f.write(line + "\n")
+    # keep the log short
+    lines = open(LOG, encoding="utf-8").read().splitlines()
+    if len(lines) > 500: open(LOG, "w", encoding="utf-8").write("\n".join(lines[-300:]) + "\n")
+
+
+def read_env():
+    env = {}
+    if os.path.exists(ENV):
+        for line in open(ENV, encoding="utf-8"):
+            if "=" in line and not line.startswith("#"):
+                k, v = line.strip().split("=", 1); env[k] = v
+    return env
+
+
+def write_env(env):
+    with open(ENV, "w", encoding="utf-8") as f:
+        f.write("# Strava API secrets. Local only, never share or upload.\n")
+        for k, v in env.items(): f.write(f"{k}={v}\n")
+
+
+def post(url, data):
+    req = urllib.request.Request(url, data=urllib.parse.urlencode(data).encode(), method="POST")
+    with urllib.request.urlopen(req, timeout=30) as r: return json.load(r)
+
+
+class RateLimited(Exception): pass
+
+
+def get(path, token, **params):
+    url = f"{API}{path}?{urllib.parse.urlencode(params)}" if params else f"{API}{path}"
+    req = urllib.request.Request(url, headers={"Authorization": f"Bearer {token}"})
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r: return json.load(r)
+    except urllib.error.HTTPError as e:
+        if e.code == 429: raise RateLimited()
+        if e.code == 404: return None
+        raise
+
+
+def put(path, token, data):
+    req = urllib.request.Request(f"{API}{path}", data=json.dumps(data).encode(), method="PUT",
+                                 headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=30) as r: return json.load(r)
+
+
+def mark_races_enabled():
+    return bool(build_heatmap.load_config(HERE).get("mark_races_on_strava"))
+
+
+def setup():
+    print("Strava heatmap sync: one-time setup\n")
+    print("1. Open https://www.strava.com/settings/api and create an app (if not done yet):")
+    print("   Name: My heatmap | Category: Visualizer | Website: http://localhost")
+    print("   Authorization Callback Domain: localhost\n")
+    env = read_env()
+    env["CLIENT_ID"] = input("2. Paste the Client ID (right-click or Ctrl+V, then Enter): ").strip() or env.get("CLIENT_ID", "")
+    s = input("3. Paste the Client Secret (right-click or Ctrl+V, then Enter): ").strip()
+    env["CLIENT_SECRET"] = s or env.get("CLIENT_SECRET", "")
+    code = {}
+
+    class H(BaseHTTPRequestHandler):
+        def do_GET(self):
+            q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            code["v"] = q.get("code", [None])[0]; code["scope"] = q.get("scope", [""])[0]
+            self.send_response(200); self.send_header("Content-Type", "text/html; charset=utf-8"); self.end_headers()
+            msg = "Done! You can close this tab." if code["v"] else "Refused. Run setup-sync.bat again."
+            self.wfile.write(f"<h2 style='font-family:sans-serif'>{msg}</h2>".encode())
+        def log_message(self, *a): pass
+
+    url = "https://www.strava.com/oauth/authorize?" + urllib.parse.urlencode({
+        "client_id": env["CLIENT_ID"], "response_type": "code", "redirect_uri": f"http://localhost:{PORT}/",
+        "approval_prompt": "force",
+        "scope": "read,activity:read_all" + (",activity:write" if mark_races_enabled() else "")})
+    print("\n4. Your browser opens Strava: keep all boxes ticked, then click 'Authorize'.")
+    webbrowser.open(url)
+    HTTPServer(("localhost", PORT), H).handle_request()
+    if not code.get("v"): sys.exit("No authorization received.")
+    if "activity:read" not in code["scope"]:
+        sys.exit("\nStrava did not give access to your activities: on the Authorize page, keep BOTH boxes ticked "
+                 "(including 'View data about your private activities'). Run setup-sync.bat again.")
+    if "activity:read_all" not in code["scope"]:
+        print("Note: private activities were not allowed, only public ones will sync.")
+    if mark_races_enabled() and "activity:write" not in code["scope"]:
+        print("Note: 'upload/edit activities' was not allowed, so races won't be marked on Strava (everything else works).")
+    tok = post("https://www.strava.com/oauth/token", {"client_id": env["CLIENT_ID"], "client_secret": env["CLIENT_SECRET"],
+                                                      "code": code["v"], "grant_type": "authorization_code"})
+    env["REFRESH_TOKEN"] = tok["refresh_token"]
+    env["SCOPE"] = code["scope"]
+    write_env(env)
+    print("\nConnected. Running the first sync now (can take a few runs to fetch all history)...\n")
+
+
+def schedule():
+    """Hourly Windows task: runs on battery too, catches up after sleep, no window."""
+    import subprocess
+    pyw = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")
+    if not os.path.exists(pyw): pyw = sys.executable
+    script = os.path.abspath(__file__)
+    ps = f"""
+$a = New-ScheduledTaskAction -Execute '{pyw}' -Argument '"{script}"' -WorkingDirectory '{HERE}'
+$t = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(5) -RepetitionInterval (New-TimeSpan -Hours 1)
+$s = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Minutes 30)
+Register-ScheduledTask -TaskName '{TASK}' -Action $a -Trigger $t -Settings $s -Description 'Updates the local Strava heatmap (free Strava API)' -Force | Out-Null
+"""
+    r = subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True, text=True)
+    if r.returncode: raise RuntimeError("Could not create the scheduled task: " + r.stderr.strip()[:300])
+    print(f"Scheduled task '{TASK}' created: syncs every hour.")
+
+
+def access_token(env):
+    try:
+        tok = post("https://www.strava.com/oauth/token", {"client_id": env["CLIENT_ID"], "client_secret": env["CLIENT_SECRET"],
+                                                          "refresh_token": env["REFRESH_TOKEN"], "grant_type": "refresh_token"})
+    except urllib.error.HTTPError as e:
+        if e.code in (400, 401):
+            raise RuntimeError("Strava refused the saved login (access revoked?). Run setup-sync.bat again.")
+        raise
+    if tok.get("refresh_token") and tok["refresh_token"] != env["REFRESH_TOKEN"]:
+        env["REFRESH_TOKEN"] = tok["refresh_token"]; write_env(env)
+    return tok["access_token"]
+
+
+def mark_races(acts, store, token):
+    """Set the 'Race' flag on Strava for your races (never on the duplicate copy the app ignores)."""
+    extra = os.path.join(HERE, "manual-additions.json")
+    man = json.load(open(extra, encoding="utf-8")) if os.path.exists(extra) else {}
+    listed = {str(k) for k in (man.get("races") or {})}
+    hidden = build_heatmap.find_duplicates(store["meta"], man.get("keep", []), man.get("hide", []))
+    done, changed = store.setdefault("race_marked", []), 0
+    for a in acts:
+        aid, name = str(a["id"]), a.get("name", "")
+        if (a.get("sport_type") or a.get("type")) not in RUN_TYPES or a.get("workout_type") == 1 or aid in hidden or aid in done:
+            continue
+        if aid in listed or (RACE_NAME.search(name) and not NOT_RACE.search(name)):
+            try:
+                put(f"/activities/{aid}", token, {"workout_type": 1})
+            except urllib.error.HTTPError as e:
+                log(f"Could not mark '{name}' as a race (HTTP {e.code})."); continue
+            done.append(aid); store["meta"][aid]["race"] = True; changed += 1
+            log(f"Marked as race on Strava: {name} ({a['start_date_local'][:10]})")
+    return changed
+
+
+def sync():
+    env = read_env()
+    if not env.get("REFRESH_TOKEN"):
+        log("Not set up yet: run setup-sync.bat"); return
+    store = json.load(open(STORE, encoding="utf-8")) if os.path.exists(STORE) else {"tracks": {}, "no_gps": []}
+    token = access_token(env)
+    new = 0
+    try:
+        # list every activity (cheap: 1 call per 200), then fetch GPS only for ones not stored yet
+        acts, page = [], 1
+        while True:
+            batch = get("/athlete/activities", token, per_page=200, page=page)
+            acts += batch or []
+            if not batch or len(batch) < 200: break
+            page += 1
+        # full list received: forget activities deleted on Strava (the builder hides them too)
+        ids = {str(a["id"]) for a in acts}
+        gone = [i for i in store["tracks"] if i not in ids]
+        for i in gone: del store["tracks"][i]
+        deleted = set(store.get("all_ids", [])) - ids
+        if gone or deleted:
+            new += 1; log(f"{len(deleted | set(gone))} activities deleted on Strava, removed from the map.")
+        store["all_ids"] = sorted(ids)
+        # basic stats for every activity (from the list above: no extra API calls)
+        meta = {str(a["id"]): {"name": a.get("name", ""), "start": a.get("start_date_local", "")[:16],
+                               "sport": a.get("sport_type") or a.get("type") or "", "km": round((a.get("distance") or 0) / 1000, 2),
+                               "moving": a.get("moving_time") or 0, "elapsed": a.get("elapsed_time") or 0,
+                               "elev": round(a.get("total_elevation_gain") or 0), "hr": a.get("average_heartrate"),
+                               "gps": bool((a.get("map") or {}).get("summary_polyline")),
+                               "race": a.get("workout_type") in (1, 11)} for a in acts}
+        if meta != store.get("meta"):
+            store["meta"] = meta; new += 1
+        for a in acts:
+            aid = str(a["id"])
+            if aid in store["tracks"] or aid in store["no_gps"]: continue
+            if a.get("trainer") or a.get("manual") or not a.get("distance"):
+                store["no_gps"].append(aid); continue
+            s = get(f"/activities/{aid}/streams", token, keys="latlng", key_by_type="true")
+            pts = (s or {}).get("latlng", {}).get("data") if isinstance(s, dict) else None
+            if not pts or len(pts) < 2:
+                store["no_gps"].append(aid); continue
+            sport = a.get("sport_type") or a.get("type") or ""
+            store["tracks"][aid] = {"id": aid, "name": a.get("name", ""), "date": a["start_date_local"][:10],
+                                    "sport": sport, "km": round(a["distance"] / 1000, 2),
+                                    "polyline": build_heatmap.encode_polyline(build_heatmap.thin(pts))}
+            new += 1
+        # best efforts (1 km, 5 km, 10 km, half...) for runs: one detail call each, a few per hour
+        eff = store.setdefault("efforts", {})
+        todo = [a for a in acts if str(a["id"]) not in eff and (a.get("sport_type") or a.get("type")) in RUN_TYPES
+                and not a.get("manual") and a.get("distance")]
+        for a in sorted(todo, key=lambda a: a["start_date"], reverse=True)[:EFFORTS_PER_RUN]:
+            d = get(f"/activities/{a['id']}", token)
+            eff[str(a["id"])] = [[b["name"], b["elapsed_time"]] for b in (d or {}).get("best_efforts") or []]
+            new += 1
+        if todo: log(f"Best efforts: {max(0, len(todo) - EFFORTS_PER_RUN)} runs left to fetch.")
+        if mark_races_enabled() and "activity:write" in env.get("SCOPE", ""):
+            new += mark_races(acts, store, token)
+    except RateLimited:
+        log("Strava rate limit reached, will continue next run.")
+    finally:
+        json.dump(store, open(STORE, "w", encoding="utf-8"), ensure_ascii=False)
+    log(f"Sync ok: {new} changes, {len(store['tracks'])} activities synced in total.")
+    if new or not os.path.exists(build_heatmap.OUT):
+        build_heatmap.main()
+
+
+if __name__ == "__main__":
+    try:
+        if "--setup" in sys.argv:
+            setup()
+            schedule()
+        sync()
+    except Exception as e:
+        log(f"Error: {e.__class__.__name__}: {e}")
+        if "--setup" in sys.argv: raise
