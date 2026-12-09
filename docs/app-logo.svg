@@ -1,6 +1,11 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256"><defs>
-<linearGradient id="bgC" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#262626"/><stop offset="1" stop-color="#101010"/></linearGradient>
-<radialGradient id="hC" cx=".5" cy=".38" r=".62"><stop offset="0" stop-color="#fff3c4"/><stop offset=".3" stop-color="#ffb300"/><stop offset=".65" stop-color="#fc5200"/><stop offset="1" stop-color="#a3260a"/></radialGradient></defs>
-<rect width="256" height="256" rx="58" fill="url(#bgC)"/>
-<path d="M128 214c-8 0-70-62-70-110a70 70 0 0 1 140 0c0 48-62 110-70 110z" fill="url(#hC)"/>
-<circle cx="128" cy="102" r="24" fill="#141414"/></svg>
+<linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#262626"/><stop offset="1" stop-color="#101010"/></linearGradient>
+<radialGradient id="heat" cx="128" cy="132" r="110" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#fff3c4"/><stop offset=".25" stop-color="#ffb300"/><stop offset=".6" stop-color="#fc5200"/><stop offset="1" stop-color="#8a1f06"/></radialGradient>
+<radialGradient id="glow" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#ffd36b" stop-opacity=".75"/><stop offset="1" stop-color="#fc5200" stop-opacity="0"/></radialGradient></defs>
+<rect width="256" height="256" rx="58" fill="url(#bg)"/>
+<circle cx="128" cy="132" r="62" fill="url(#glow)"/>
+<g fill="none" stroke="url(#heat)" stroke-linecap="round" stroke-width="13">
+<path d="M34 196C70 170 92 150 112 132s40-58 76-78 40-12 40-12"/>
+<path d="M40 70c30 6 52 26 72 50s36 52 68 62 44 2 44 2"/>
+<path d="M128 228c-4-30-12-52-10-82s14-56 30-80"/></g>
+<circle cx="124" cy="132" r="11" fill="#fff6d8"/></svg>
