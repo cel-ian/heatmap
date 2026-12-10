@@ -111,3 +111,13 @@ The app must guide people itself, interactively, free, simple and professional-l
    `/oauth/deauthorize` retires 2027-06-01 (we already use `/oauth/revoke`).
 5. Watch the repo: CodeQL and Dependabot alerts, issues and pull requests from users (no promise of support).
 6. Later, only if needed: signed Mac app (Apple Developer, 99 $/yr) to remove the "Open Anyway" step.
+
+## Setup page, one question per screen (2026-12-10, branch `setup-steps`)
+- [x] Screens: apps -> sports -> activities without GPS -> hourly update -> Strava (only if picked) -> add files + map.
+  Big tiles, progress bar, Back, "Continue" (no "Save": answers are stored after the last question).
+  Yes/no questions move on by themselves. First time: nothing pre-picked. Tested in the browser (files path and Strava screen).
+- [ ] Records: click a time to unfold a progression chart (1 point per activity, line breaks after 1 month without one,
+  fastest at the top, 3 months / 6 months / 1 year / 5 years / Max).
+- Found while testing on Windows (to fix): two setup windows can both listen on the same port (Python allows it on
+  Windows), so a second launch does not reopen the first one; Heatmap.exe opened from inside its zip runs from a temp
+  folder, so the hourly task would point there (like the Mac Applications check, ask to unzip first).
