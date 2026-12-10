@@ -163,10 +163,17 @@ class StravaExport(Sandbox):
             '114,"May 5, 2025, 6:00:00 PM",Zwift,Virtual Ride,,3600,30,,,false,,,activities/5550001.gpx,,,3600.0,3600.0,30000.0,,,0,,',
             '115,"May 6, 2025, 6:00:00 PM",Already synced,Run,,600,2,,,false,,,,,,600,600,2000,,,0,,',
             '116,"May 7, 2025, 7:00:00 PM",Yoga,Yoga,,1800,0,,,false,,,,,,1800,1800,0,,,0,,'])
-        json.dump({"meta": {"115": {"start": "2025-05-06T18:00", "elapsed": 600}}}, open(os.path.join(self.dir, "tracks-synced.json"), "w"))
+        json.dump({"meta": {"115": {"start": "2025-05-04T12:00", "elapsed": 600}}, "all_ids": ["115"]},
+                  open(os.path.join(self.dir, "tracks-synced.json"), "w"))
         out = self.run_import()
         m = out["meta"]
-        self.assertEqual(sorted(m), ["111", "112", "113", "114"])       # synced one left to the sync, yoga not ticked
+        # synced one left to the sync, yoga not ticked, and 111-112 older than the last sync but missing from it:
+        # deleted on Strava after the export. 113 and 114 are newer than the sync: kept.
+        self.assertEqual(sorted(m), ["113", "114"])
+        os.remove(os.path.join(self.dir, "tracks-synced.json"))   # no sync: everything comes in
+        out = self.run_import()
+        m = out["meta"]
+        self.assertEqual(sorted(m), ["111", "112", "113", "114", "115"])
         self.assertEqual(sorted(out["tracks"]), ["111", "112"])          # files found through the Filename column
         self.assertEqual((m["111"]["km"], m["111"]["elapsed"], m["111"]["hr"], m["111"]["start"]), (3.1, 1140, 150.0, "2025-05-01T05:00:00"))   # from the GPX
         self.assertEqual((m["112"]["name"], m["112"]["sport"]), ("Paris, by bike", "Ride"))

@@ -97,6 +97,8 @@ def read_file(name, data):
     raw = gzip.decompress(data) if low.endswith(".gz") else data
     if low.endswith((".fit", ".fit.gz")):
         info = import_garmin.read_fit(raw)
+        if info and info["start"] == info["utc"]:   # the file doesn't say its time zone: this computer's
+            info["start"] = info["utc"].replace(tzinfo=timezone.utc).astimezone().replace(tzinfo=None)
         return info and {"pts": info["pts"], "start": info["start"], "sport": info["sport"], "secs": info["secs"],
                          "km": info["km"], "elev": info.get("elev"), "hr": info.get("hr")}
     raw = raw.strip()
@@ -117,12 +119,17 @@ def main():
     header, rows = rows[0], [r for r in rows[1:] if r and r[0].strip()]
     col = columns(header, rows)
     synced_path = os.path.join(HERE, "tracks-synced.json")
-    synced = set((json.load(open(synced_path, encoding="utf-8")).get("meta") or {})) if os.path.exists(synced_path) else set()
-    out, skipped, no_fit, bad = {"meta": {}, "tracks": {}}, 0, 0, 0
+    store = json.load(open(synced_path, encoding="utf-8")) if os.path.exists(synced_path) else {}
+    synced, alive = set(store.get("meta") or {}), set(store.get("all_ids") or [])
+    # the sync's last full list: an older activity missing from it was deleted on Strava after the export
+    last = max((v.get("start", "") for v in (store.get("meta") or {}).values()), default="")
+    out, skipped, no_fit, bad, deleted = {"meta": {}, "tracks": {}}, 0, 0, 0, 0
     get = lambda r, k: r[col[k]] if col.get(k) is not None and col[k] < len(r) else ""
     for r in rows:
         aid = get(r, "id").strip()
         if aid in synced: skipped += 1; continue
+        when = parse_date(get(r, "date"))
+        if alive and aid not in alive and when and when.strftime("%Y-%m-%dT%H:%M") <= last: deleted += 1; continue
         sport, info = sport_of(get(r, "type")), None
         fname = get(r, "file").strip()
         key = "activities/" + fname.replace("\\", "/").rsplit("/", 1)[-1].lower()
@@ -131,7 +138,7 @@ def main():
             else:
                 try: info = read_file(key, files[key])
                 except Exception as e: print(f"Skipped {fname} ({e.__class__.__name__})")
-        start = (info or {}).get("start") or parse_date(get(r, "date"))
+        start = (info or {}).get("start") or when
         if not start: bad += 1; continue
         km = number(get(r, "km")) / (1000 if col["meters"] else 1)
         secs = number(get(r, "elapsed")) or (info or {}).get("secs") or 0
@@ -141,6 +148,7 @@ def main():
               number(get(r, "hr")) or (info or {}).get("hr"), "strava-export")
     if no_fit: print(f"{no_fit} activities kept without their map line: run `pip install fitdecode`, then update again.")
     if bad: print(f"{bad} activities skipped: their date could not be read.")
+    if deleted: print(f"{deleted} activities skipped: deleted on Strava since this export.")
     json.dump(out, open(os.path.join(HERE, OUT), "w", encoding="utf-8"), ensure_ascii=False)
     print(f"Strava export: {len(out['meta'])} activities imported ({len(out['tracks'])} with GPS), "
           f"{skipped} left to the automatic sync.")
