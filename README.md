@@ -38,7 +38,7 @@ Details: [PRIVACY.md](PRIVACY.md). The code is short and open: you can check all
 ## Install
 
 1. Download the matching ZIP from [GitHub Releases](https://github.com/cel-ian/heatmap/releases) and unzip it.
-2. Open `Heatmap.exe` on Windows, or `Heatmap.app` on Mac. **macOS blocks it the first time: System Settings > Privacy & Security > Open Anyway.**
+2. On Mac, drag `Heatmap.app` into Applications. Then open `Heatmap.exe` on Windows or `Heatmap.app` on Mac. **macOS blocks it the first time: System Settings > Privacy & Security > Open Anyway.**
 
    Python is included. The setup page opens in your browser and runs only on this computer. The Python ZIP version is still available from the green **Code** button > **Download ZIP**; on that version, run `python heatmap.py setup` with Python 3.10 or newer.
    A welcome page opens in your browser (it runs on your computer only). Pick the apps you use,

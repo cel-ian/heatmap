@@ -17,13 +17,8 @@ No internet needed to build; the page needs internet only for the map background
 import glob, gzip, json, os, re, sys, xml.etree.ElementTree as ET
 from datetime import datetime
 
-BUNDLE_DIR = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
-HERE = (os.path.join(os.path.expanduser("~/Library/Application Support"), "heatmap")
-        if getattr(sys, "frozen", False) and sys.platform == "darwin" else
-        os.path.join(os.environ.get("LOCALAPPDATA", os.path.expanduser("~")), "heatmap")
-        if getattr(sys, "frozen", False) and sys.platform == "win32" else
-        os.path.dirname(os.path.abspath(__file__)))
-os.makedirs(HERE, exist_ok=True)
+import app_paths
+FROZEN, BUNDLE_DIR, HERE = app_paths.FROZEN, app_paths.BUNDLE_DIR, app_paths.DATA_DIR
 ADD = os.path.join(HERE, "add-tracks")
 OUT = os.path.join(HERE, "heatmap.html")
 
@@ -329,6 +324,8 @@ def main(data_dir=HERE, out=OUT):
     html = html.replace("/*CONFIG*/{}", json.dumps(load_config(HERE), ensure_ascii=False))
     html = html.replace("__BUILT__", datetime.now().strftime("%Y-%m-%d %H:%M"))
     open(out, "w", encoding="utf-8").write(html)
+    if FROZEN:
+        copy_runtime_assets(out)
     print(f"Heatmap built: {len(data)} activities ({base} from exports, {n_sync} new from sync, "
           f"{added} new from files, {upgraded} replaced by files). Best efforts for {len(efforts)} runs. "
           f"{len(dupes)} duplicates ignored.")
@@ -337,19 +334,26 @@ def main(data_dir=HERE, out=OUT):
     print("Open:", out)
 
 
-def demo():
+def copy_runtime_assets(out):
+    """Place the map's relative static files beside its HTML output."""
+    import shutil
+    folder = os.path.dirname(os.path.abspath(out))
+    shutil.copytree(os.path.join(BUNDLE_DIR, "lib"), os.path.join(folder, "lib"), dirs_exist_ok=True)
+    shutil.copy(os.path.join(BUNDLE_DIR, "app-logo.svg"), folder)
+
+
+def demo(output_dir=None):
     """Build the made-up demo using bundled resources."""
-    import make_demo_data, shutil
-    target = os.path.join(HERE, "demo")
+    import make_demo_data
+    target = output_dir or os.path.join(HERE, "demo")
     os.makedirs(target, exist_ok=True)
     make_demo_data.OUT = target
-    shutil.copytree(os.path.join(BUNDLE_DIR, "lib"), os.path.join(target, "lib"), dirs_exist_ok=True)
-    shutil.copy(os.path.join(BUNDLE_DIR, "app-logo.svg"), target)
     out = os.path.join(target, "index.html")
     main(make_demo_data.main(), out)
     if not os.environ.get("HEATMAP_NO_OPEN"):
         import webbrowser
         webbrowser.open(out)
+    return out
 
 
 if __name__ == "__main__":

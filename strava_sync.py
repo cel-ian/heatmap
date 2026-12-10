@@ -17,15 +17,8 @@ import json, os, re, sys, time, urllib.error, urllib.parse, urllib.request, webb
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
-FROZEN = bool(getattr(sys, "frozen", False))
-BUNDLE_DIR = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
-if FROZEN and sys.platform == "darwin":
-    HERE = os.path.join(os.path.expanduser("~/Library/Application Support"), "heatmap")
-elif FROZEN and sys.platform == "win32":
-    HERE = os.path.join(os.environ.get("LOCALAPPDATA", os.path.expanduser("~")), "heatmap")
-else:
-    HERE = os.path.dirname(os.path.abspath(__file__))
-os.makedirs(HERE, exist_ok=True)
+import app_paths
+FROZEN, BUNDLE_DIR, HERE = app_paths.FROZEN, app_paths.BUNDLE_DIR, app_paths.DATA_DIR
 sys.path.insert(0, BUNDLE_DIR)
 import build_heatmap  # noqa: E402
 
@@ -236,6 +229,8 @@ def setup(include_private=True):
 def schedule():
     """Run this script every hour in the background (no window), on Windows, macOS or Linux."""
     import platform, subprocess
+    warning = app_paths.mac_install_warning()
+    if warning: raise RuntimeError(warning)
     executable = sys.executable
     args = ["update"] if FROZEN else [os.path.join(BUNDLE_DIR, "heatmap.py"), "update"]
     system = platform.system()

@@ -4,14 +4,14 @@ on:
   push:
     tags:
       - 'v*'
-
-permissions:
-  contents: write
+  pull_request:
 
 jobs:
   build:
     name: ${{ matrix.artifact }}
     runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
     strategy:
       fail-fast: false
       matrix:
@@ -26,8 +26,8 @@ jobs:
             artifact: Heatmap-windows
             os: windows
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
       - name: Install build tools
@@ -43,7 +43,9 @@ jobs:
           --hidden-import import_samsung --hidden-import make_demo_data heatmap.py
       - name: Self-test macOS app
         if: matrix.os == 'mac'
-        run: dist/Heatmap.app/Contents/MacOS/Heatmap --selftest
+        run: |
+          dist/Heatmap.app/Contents/MacOS/Heatmap --selftest --selftest-result "$RUNNER_TEMP/heatmap-selftest.txt"
+          cat "$RUNNER_TEMP/heatmap-selftest.txt"
       - name: Package macOS app
         if: matrix.os == 'mac'
         run: ditto -c -k --sequesterRsrc --keepParent dist/Heatmap.app ${{ matrix.artifact }}.zip
@@ -58,7 +60,12 @@ jobs:
           --hidden-import import_samsung --hidden-import make_demo_data heatmap.py
       - name: Self-test Windows app
         if: matrix.os == 'windows'
-        run: .\dist\Heatmap.exe --selftest
+        shell: pwsh
+        run: |
+          $result = Join-Path $env:RUNNER_TEMP 'heatmap-selftest.txt'
+          $p = Start-Process .\dist\Heatmap.exe -ArgumentList @('--selftest', '--selftest-result', $result) -Wait -PassThru
+          Get-Content $result
+          exit $p.ExitCode
       - name: Package Windows app
         if: matrix.os == 'windows'
         run: Compress-Archive -Path dist\Heatmap.exe -DestinationPath ${{ matrix.artifact }}.zip
@@ -70,12 +77,16 @@ jobs:
 
   release:
     needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/download-artifact@v4
         with:
           path: release-assets
           merge-multiple: true
-      - uses: softprops/action-gh-release@v2
-        with:
-          files: release-assets/*.zip
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" release-assets/*.zip --verify-tag --title "$GITHUB_REF_NAME"

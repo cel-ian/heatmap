@@ -8,14 +8,8 @@ carry a random key that only the page opened by this program knows.
 import csv, glob, io, json, os, re, secrets, sys, threading, urllib.parse, webbrowser, zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-BUNDLE_DIR = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
-if getattr(sys, "frozen", False) and sys.platform == "darwin":
-    HERE = os.path.join(os.path.expanduser("~/Library/Application Support"), "heatmap")
-elif getattr(sys, "frozen", False) and sys.platform == "win32":
-    HERE = os.path.join(os.environ.get("LOCALAPPDATA", os.path.expanduser("~")), "heatmap")
-else:
-    HERE = os.path.dirname(os.path.abspath(__file__))
-os.makedirs(HERE, exist_ok=True)
+import app_paths
+BUNDLE_DIR, HERE = app_paths.BUNDLE_DIR, app_paths.DATA_DIR
 sys.path.insert(0, BUNDLE_DIR)
 import build_heatmap, heatmap, strava_sync  # noqa: E402
 
@@ -34,6 +28,7 @@ def state():
             "strava_connected": bool(env.get("REFRESH_TOKEN")), "first_time": not os.path.exists(heatmap.CONFIG),
             "apps": {k: {"name": v["name"], "steps": v.get("steps", v.get("how", "")), "folder": v.get("folder"), "url": v.get("url")}
                      for k, v in heatmap.SOURCES.items()},
+            "install_warning": app_paths.mac_install_warning(),
             "sport_names": build_heatmap.SPORT_GROUPS,
             "api_fields": [{"label": l, "value": v, "hint": h, "copy": l != "Category"} for l, v, h in strava_sync.API_FIELDS]}
 
@@ -65,7 +60,11 @@ def save(d):
     for k in cfg["sources"]:
         if heatmap.SOURCES[k].get("folder"): os.makedirs(os.path.join(HERE, heatmap.SOURCES[k]["folder"]), exist_ok=True)
     try:
-        strava_sync.schedule() if cfg["hourly"] else strava_sync.unschedule()
+        warning = app_paths.mac_install_warning()
+        if cfg["hourly"] and warning:
+            STATUS["log"].append(warning + ". Hourly updates are disabled until you reopen the app from Applications.")
+        else:
+            strava_sync.schedule() if cfg["hourly"] else strava_sync.unschedule()
     except Exception as e:
         STATUS["log"].append(f"Could not set the hourly update ({e}). Run `python heatmap.py update` yourself.")
     if "strava" not in cfg["sources"]:
@@ -253,7 +252,9 @@ def run(open_browser=True):
     try:
         server = ThreadingHTTPServer(("localhost", PORT), Handler)
     except OSError:
-        sys.exit(f"Port {PORT} is busy: is the setup already open? Close it, or open {BASE} in your browser.")
+        print(f"Setup is already running. Opening {BASE} in your browser.")
+        if open_browser and not os.environ.get("HEATMAP_NO_OPEN"): webbrowser.open(BASE)
+        return
     print(f"Setup page: {BASE}  (only on this computer). Close this window when you are done.")
     if open_browser and not os.environ.get("HEATMAP_NO_OPEN"): webbrowser.open(BASE)
     try: server.serve_forever()

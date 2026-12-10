@@ -11,20 +11,10 @@
 Everything stays on this computer. Nothing is sent anywhere except to Strava (to fetch your
 own activities, if you connect it) and to the map server (for the map background).
 """
-import glob, json, os, platform, shutil, subprocess, sys, webbrowser
+import glob, json, os, platform, shutil, subprocess, sys, tempfile, webbrowser
 
-FROZEN = bool(getattr(sys, "frozen", False))
-BUNDLE_DIR = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
-if FROZEN:
-    if platform.system() == "Darwin":
-        HERE = os.path.join(os.path.expanduser("~/Library/Application Support"), "heatmap")
-    elif platform.system() == "Windows":
-        HERE = os.path.join(os.environ.get("LOCALAPPDATA", os.path.expanduser("~")), "heatmap")
-    else:
-        HERE = os.path.join(os.path.expanduser("~/.local/share"), "heatmap")
-    os.makedirs(HERE, exist_ok=True)
-else:
-    HERE = os.path.dirname(os.path.abspath(__file__))
+import app_paths
+FROZEN, BUNDLE_DIR, HERE = app_paths.FROZEN, app_paths.BUNDLE_DIR, app_paths.DATA_DIR
 sys.path.insert(0, BUNDLE_DIR)
 import build_heatmap  # noqa: E402
 
@@ -263,18 +253,7 @@ def disconnect():
 
 def main(argv):
     if "--selftest" in argv:
-        import fitdecode
-        required = ("welcome.html", "template.html", "demo_routes.json", "lib/leaflet.js", "lib/leaflet.css", "lib/compatible-with-strava.svg")
-        missing = [p for p in required if not os.path.isfile(os.path.join(BUNDLE_DIR, p))]
-        if missing: raise RuntimeError("Missing bundled files: " + ", ".join(missing))
-        if FROZEN:
-            expected = (os.path.join(os.path.expanduser("~/Library/Application Support"), "heatmap")
-                        if platform.system() == "Darwin" else
-                        os.path.join(os.environ.get("LOCALAPPDATA", os.path.expanduser("~")), "heatmap"))
-            if os.path.normcase(os.path.abspath(HERE)) != os.path.normcase(os.path.abspath(expected)):
-                raise RuntimeError("App data folder is not in the expected user location")
-        print("Heatmap self-test passed")
-        return
+        return selftest(argv)
     if FROZEN and not argv:
         setup()  # Double-clicking the app always opens the setup page.
         return
@@ -294,5 +273,47 @@ def main(argv):
         print(__doc__)
 
 
+def selftest(argv):
+    """Check frozen resources and a generated map; write status even without a console."""
+    result_path = os.path.join(tempfile.gettempdir(), "heatmap-selftest.txt")
+    if "--selftest-result" in argv:
+        i = argv.index("--selftest-result")
+        if i + 1 < len(argv): result_path = argv[i + 1]
+    try:
+        import fitdecode  # noqa: F401
+        required = ("welcome.html", "template.html", "demo_routes.json", "app-logo.svg",
+                    "lib/leaflet.js", "lib/leaflet.css", "lib/compatible-with-strava.svg")
+        missing = [p for p in required if not os.path.isfile(os.path.join(BUNDLE_DIR, p))]
+        if missing: raise RuntimeError("Missing bundled files: " + ", ".join(missing))
+        if FROZEN and os.path.normcase(os.path.abspath(HERE)) != os.path.normcase(os.path.abspath(app_paths.DATA_DIR)):
+            raise RuntimeError("App data folder is not in the expected user location")
+        old_open = os.environ.get("HEATMAP_NO_OPEN")
+        os.environ["HEATMAP_NO_OPEN"] = "1"
+        try:
+            with tempfile.TemporaryDirectory(prefix="heatmap-selftest-") as temp_dir:
+                out = build_heatmap.demo(temp_dir)
+                if not FROZEN: build_heatmap.copy_runtime_assets(out)
+                lib = os.path.join(temp_dir, "lib", "leaflet.js")
+                if not os.path.isfile(out): raise RuntimeError("Demo map HTML was not created")
+                if not os.path.isfile(lib): raise RuntimeError("Leaflet was not copied beside the demo map")
+                if not os.path.isfile(os.path.join(temp_dir, "app-logo.svg")):
+                    raise RuntimeError("App logo was not copied beside the demo map")
+        finally:
+            if old_open is None: os.environ.pop("HEATMAP_NO_OPEN", None)
+            else: os.environ["HEATMAP_NO_OPEN"] = old_open
+        report = "PASS: bundled resources, fitdecode and generated map verified\n"
+        status = 0
+    except Exception as exc:
+        report = f"FAIL: {type(exc).__name__}: {exc}\n"
+        status = 1
+    try:
+        os.makedirs(os.path.dirname(os.path.abspath(result_path)), exist_ok=True)
+        with open(result_path, "w", encoding="utf-8") as f: f.write(report)
+    except Exception:
+        return 1
+    return status
+
+
 if __name__ == "__main__":
-    main(sys.argv[1:])
+    result = main(sys.argv[1:])
+    if result is not None: raise SystemExit(result)

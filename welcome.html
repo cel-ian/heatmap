@@ -14,6 +14,7 @@
   header img { width: 30px; height: 30px; }
   h1 { font-size: 20px; margin: 0; font-weight: 600; }
   .intro { color: var(--dim); font-size: 14px; margin: 10px 0 6px; }
+  .install-warning { border: 1px solid #9a5d19; background: #2a1d10; color: #ffd08a; border-radius: 6px; padding: 10px 12px; margin: 12px 0; }
   h2 { font-size: 15px; font-weight: 600; margin: 0 0 2px; }
   .sub { color: var(--dim); margin: 0 0 12px; font-size: 13.5px; }
   .step { display: none; border-top: 1px solid var(--line); padding: 22px 0 6px; margin-top: 18px; }
@@ -85,6 +86,7 @@
   <header><img src="/app-logo.svg" alt=""><h1 id="title">Set up your heatmap</h1></header>
   <p class="intro">Pick where your activities come from. Everything stays on this computer: there's no account, and the
     only thing that goes online is the connection to Strava, if you use it.</p>
+  <div id="installWarning" class="install-warning" role="alert" hidden></div>
 
   <section class="step show" id="s-apps">
     <h2>Where your activities are</h2>
@@ -327,6 +329,7 @@ $('checkKeys').onclick = async () => {
 
 async function load() {
   S = await fetch('/api/state').then(r => r.json());
+  if (S.install_warning) { $('installWarning').textContent = S.install_warning; $('installWarning').hidden = false; }
   if (!S.first_time) $('title').textContent = 'Heatmap settings';
   $('apps').innerHTML = Object.entries(S.apps).map(([k, a]) =>
     `<label class="opt"><input type="checkbox" name="app" value="${k}" ${S.sources.includes(k) ? 'checked' : ''}>
