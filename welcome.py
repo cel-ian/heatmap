@@ -80,11 +80,14 @@ def save(d):
 def build():
     """First sync + imports + build, in the background; the page polls /api/status."""
     STATUS.update(building=True, done=False, error="")
-    try:
-        heatmap.update()
-        STATUS["done"] = True
-    except Exception as e:
-        STATUS["error"] = f"{e.__class__.__name__}: {e}"
+    while True:
+        STATUS["again"] = False
+        try:
+            heatmap.update()
+            STATUS["done"] = True
+        except Exception as e:
+            STATUS["error"] = f"{e.__class__.__name__}: {e}"
+        if not STATUS.get("again"): break    # a file was dropped during this update: run it once more
     STATUS["building"] = False
 
 
@@ -222,7 +225,8 @@ class Handler(BaseHTTPRequestHandler):
             ok, msg = peek(d.get("source"))
             return self.send(200, {"ok": ok, "message": msg})
         if path == "/api/build":
-            if not STATUS["building"]:
+            if STATUS["building"]: STATUS["again"] = True
+            else:
                 STATUS.update(building=True, done=False, error="")   # set now, so the page never sees an old "done"
                 threading.Thread(target=build, daemon=True).start()
             return self.send(200, {"ok": True})

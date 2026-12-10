@@ -61,6 +61,9 @@ Goal: a public, open-source app inspired by the author's private heatmap
 - Decided 2026-12-10: keep each user's own API app (needs a subscription) and add a one-off **Strava export**
   import for people without one (import_strava_export.py; English and French activities.csv; files linked through
   the Filename column). Sync never wipes the map if Strava answers with nothing; refused access says why.
+- 2026-12-10: setup page takes files by drag and drop (checks each one, then rebuilds), plainer layout and copy,
+  nothing ticked by default; heatmap fixes: day-only track dates (12-week chart), start view, hidden empty places/countries,
+  Records text for export-only users, phone layout. Not verified: a real drag from Explorer/Finder (only scripted).
 - Real export checked (French, 2026-12-10): dates, sports and distances read; activities deleted on Strava after the
   export are skipped (sync's all_ids). Some start times differ from Strava's by 1-2 h: uploads from other apps whose
   files carry no time zone (the export can't tell us which one).
