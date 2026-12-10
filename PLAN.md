@@ -61,9 +61,9 @@ Goal: a public, open-source app inspired by the author's private heatmap
 - Decided 2026-12-10: keep each user's own API app (needs a subscription) and add a one-off **Strava export**
   import for people without one (import_strava_export.py; English and French activities.csv; files linked through
   the Filename column). Sync never wipes the map if Strava answers with nothing; refused access says why.
-- Real export checked (author's, French, 217 activities, 2026-12-10): all dates, sports and distances read; 14 activities
-  deleted on Strava after the export are now skipped (sync's all_ids). Start times: 124/203 match Strava exactly; the
-  others are WHOOP/manual uploads Strava shows 1-2 h later (the export has no time zone, so we can't match them).
+- Real export checked (French, 2026-12-10): dates, sports and distances read; activities deleted on Strava after the
+  export are skipped (sync's all_ids). Some start times differ from Strava's by 1-2 h: uploads from other apps whose
+  files carry no time zone (the export can't tell us which one).
 - Not verified: other CSV languages than EN/FR,
   what Strava really answers once a subscription ends (we handle 401/402/403 and an empty list).
 
