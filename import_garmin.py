@@ -33,7 +33,7 @@ def files():
 def read_fit(data):
     """GPS points + summary of one .fit activity file. Needs fitdecode."""
     import fitdecode
-    recs, sessions, offset, first_time = [], [], None, None   # recs: (UTC time, lat, lng)
+    recs, sessions, offset, first_time = [], [], None, None   # recs: (UTC time, lat, lng, cumulative metres)
     k = 180 / 2 ** 31
     with fitdecode.FitReader(io.BytesIO(data)) as fr:
         for fm in fr:
@@ -44,14 +44,16 @@ def read_fit(data):
             if fm.name == "record":
                 ts = val("timestamp")
                 if first_time is None and isinstance(ts, datetime): first_time = ts
-                if val("position_lat") is not None and val("position_long") is not None:
-                    recs.append((ts, val("position_lat") * k, val("position_long") * k))
+                lat = val("position_lat") * k if val("position_lat") is not None else None
+                lng = val("position_long") * k if val("position_long") is not None else None
+                distance = val("distance")
+                if isinstance(ts, datetime): recs.append((ts, lat, lng, distance))
             elif fm.name == "session":
                 sessions.append({"sport": str(val("sport") or ""), "start": val("start_time"),
                                  "km": (val("total_distance") or 0) / 1000, "secs": val("total_timer_time") or 0,
                                  "elapsed": val("total_elapsed_time") or val("total_timer_time") or 0,
                                  "elev": val("total_ascent") or 0, "hr": val("avg_heart_rate"),
-                                 "virtual": "virtual" in str(val("sub_sport") or "") or "indoor" in str(val("sub_sport") or "")})
+                                 "virtual": any(x in str(val("sub_sport") or "").lower() for x in ("virtual", "indoor", "treadmill"))})
             elif fm.name == "activity" and val("local_timestamp") and val("timestamp"):
                 lt, ts = val("local_timestamp"), val("timestamp")    # local time - UTC = time zone offset
                 lt = lt if isinstance(lt, datetime) else datetime(1989, 12, 31) + timedelta(seconds=lt)
@@ -68,10 +70,20 @@ def read_fit(data):
         leg["utc"] = start.replace(tzinfo=None)                    # FIT times are UTC
         leg["start"] = leg["utc"] + (offset or timedelta(0))
         end = leg["utc"] + timedelta(seconds=leg.pop("elapsed") or 0)
-        mine = [(la, lo) for t, la, lo in recs if len(legs) == 1 or
-                (isinstance(t, datetime) and leg["utc"] <= t.replace(tzinfo=None) <= end)]
-        # virtual rides/runs (Zwift, MyWhoosh...) have made-up coordinates in a game world: no map track
-        leg["pts"] = [] if leg.pop("virtual") else mine
+        selected = [(t, la, lo, dist) for t, la, lo, dist in recs if len(legs) == 1 or
+                    (leg["utc"] <= t.replace(tzinfo=None) <= end)]
+        mine = [(la, lo) for _, la, lo, _ in selected if la is not None and lo is not None]
+        timed = [(t, la, lo) for t, la, lo, _ in selected if la is not None and lo is not None]
+        distance_records = [(t, dist) for t, _, _, dist in selected if dist is not None]
+        if len(distance_records) >= 2:
+            base = distance_records[0][0]
+            leg["samples"] = [( (t - base).total_seconds(), float(dist)) for t, dist in distance_records]
+        else:
+            leg["samples"] = c.gps_samples(timed)
+        # Virtual, indoor and treadmill sessions have no outdoor GPS effort samples.
+        non_outdoor = leg.pop("virtual")
+        leg["pts"] = [] if non_outdoor else mine
+        if non_outdoor: leg["samples"] = []
     legs = [x for x in legs if x["utc"]]
     if not legs: return None
     first = dict(legs[0], legs=legs)
@@ -112,7 +124,7 @@ def main():
                 t0, t1 = (c.b.local_time(t.decode()) for t in (times[0], times[-1]))   # UTC in the file -> local time
                 utc = c.b.local_time(times[0].decode(), utc=True)
                 info = {"sport": sport or "", "start": t0, "utc": utc, "km": 0, "secs": (t1 - t0).total_seconds(),
-                        "pts": pts, "name": title}
+                        "pts": pts, "name": title, "samples": c.xml_samples(raw)}
             elif low.endswith("summarizedactivities.json"):
                 summaries.append(json.loads(data)); continue
             else:
@@ -128,7 +140,8 @@ def main():
             n += 1
             sport = info["sport"].replace("_", " ").title().replace(" ", "")
             c.add(out, f"garmin-{info['start']:%Y%m%d%H%M%S}-{n}", info.get("name") or f"{sport} · Garmin", sport,
-                  info["start"], info["km"], info["secs"], info["pts"], info.get("elev"), info.get("hr"), "garmin")
+                  info["start"], info["km"], info["secs"], info["pts"], info.get("elev"), info.get("hr"), "garmin",
+                  info.get("samples"))
             done.append((info["utc"], info["utc"] + timedelta(seconds=info["secs"] or 1)))
     # activities without a file (e.g. treadmill, manual entries): Garmin's summary list, no GPS
     for block in summaries:

@@ -252,12 +252,14 @@ def main(data_dir=HERE, out=OUT):
             tracks.setdefault(str(t["id"]), t)   # a real GPS version always wins
         pins = man.get("pins", [])
     # workouts from other apps (import_samsung.py, import_garmin.py, import_apple_health.py), only those not on Strava
-    samsung = {"meta": {}, "tracks": {}}
+    samsung = {"meta": {}, "tracks": {}, "efforts": {}}
     for path in [os.path.join(HERE, "samsung.json")] + sorted(glob.glob(os.path.join(HERE, "import-*.json"))):
         if os.path.exists(path):
             part = json.load(open(path, encoding="utf-8"))
             samsung["meta"].update(part.get("meta") or {}); samsung["tracks"].update(part.get("tracks") or {})
+            samsung["efforts"].update(part.get("efforts") or {})
     for k, t in (samsung.get("tracks") or {}).items():
+        base += k not in tracks
         tracks.setdefault(k, t)
     added, upgraded, skipped = 0, 0, []
     os.makedirs(ADD, exist_ok=True)
@@ -287,7 +289,7 @@ def main(data_dir=HERE, out=OUT):
         else: added += 1
 
     data = sorted(tracks.values(), key=lambda t: t["date"])
-    # stats for every activity (GPS or not) and best efforts, from the sync
+    # Stats for every activity (GPS or not) and efforts from sync or import files.
     store = json.load(open(synced, encoding="utf-8")) if os.path.exists(synced) else {}
     meta = store.get("meta") or {}
     if not meta:   # no sync yet: fall back to what the tracks know
@@ -308,6 +310,8 @@ def main(data_dir=HERE, out=OUT):
                     **({"km": (man.get("race_km") or {})[k]} if k in (man.get("race_km") or {}) else {})}
                    for k, v in meta.items() if k not in dupes), key=lambda a: a["start"])
     efforts = {k: v for k, v in (store.get("efforts") or {}).items() if v and k in meta and k not in dupes}
+    for k, values in (samsung.get("efforts") or {}).items():
+        if values and k in meta and k not in dupes: efforts.setdefault(k, values)
     for k, sec in races.items():          # official race time on an exact distance counts as a best effort
         dist = {10.0: "10K", 5.0: "5K", 21.1: "Half-Marathon", 42.2: "Marathon"}.get(round((man.get("race_km") or {}).get(k) or 0, 1))
         if sec and dist: efforts.setdefault(k, []).append([dist, sec])

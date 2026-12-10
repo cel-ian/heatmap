@@ -84,6 +84,35 @@ class AppleHealth(Sandbox):
 
 
 class Garmin(Sandbox):
+    def test_running_efforts_from_gpx(self):
+        os.makedirs(garmin.FOLDER)
+        radius = 6371000
+        points = []
+        for i in range(51):
+            lon = (i * 100 / radius) * 180 / 3.141592653589793
+            points.append(f'<trkpt lat="0" lon="{lon:.12f}"><time>2025-06-01T06:{i // 2:02d}:{(i % 2) * 30:02d}Z</time></trkpt>')
+        raw = ('<gpx><trk><name>Steady run</name><type>running</type><trkseg>' + ''.join(points) +
+               '</trkseg></trk></gpx>')
+        open(os.path.join(garmin.FOLDER, "steady.gpx"), "w", encoding="utf-8").write(raw)
+        json.dump({"sports": ["Run"]}, open(os.path.join(self.dir, "config.json"), "w"))
+        utc = lambda t, utc=False: datetime.fromisoformat(t.replace("Z", "")[:19])
+        with mock.patch.object(b, "local_time", utc): garmin.main()
+        out = self.result("import-garmin.json")
+        aid = next(iter(out["efforts"]))
+        self.assertEqual(dict(out["efforts"][aid])["1K"], 300)
+        self.assertEqual(dict(out["efforts"][aid])["5K"], 1500)
+        b.main(self.dir, os.path.join(self.dir, "heatmap.html"))
+        html = open(os.path.join(self.dir, "heatmap.html"), encoding="utf-8").read()
+        self.assertIn('"1K", 300', html)
+        self.assertIn('"5K", 1500', html)
+
+    def test_gps_jump_is_not_a_record(self):
+        # 3.33 m/s for 10 min, a 1 km GPS jump in 2 s, then 10 more minutes: the jump must not make a fast 1K
+        samples = [(i, i * 10 / 3) for i in range(0, 600, 2)]
+        samples += [(600 + i, 2000 + i * 10 / 3) for i in range(2, 600, 2)]
+        efforts = dict(c.best_efforts(samples))
+        self.assertEqual(efforts["1K"], 300)
+
     def test_import(self):
         os.makedirs(garmin.FOLDER)
         inner = io.BytesIO()
@@ -180,6 +209,19 @@ class StravaExport(Sandbox):
         self.assertEqual((m["112"]["name"], m["112"]["sport"]), ("Paris, by bike", "Ride"))
         self.assertEqual((m["113"]["gps"], m["113"]["km"], m["113"]["start"]), (False, 5.0, local(2025, 5, 4, 18)))   # no file: CSV time
         self.assertEqual((m["114"]["sport"], m["114"]["gps"]), ("VirtualRide", False))   # game-world coordinates: no line
+
+    def test_two_exports_side_by_side(self):
+        # an older English export and a newer French one in the same folder: both are read, the newer wins
+        self.make(self.FR, ['211,"1 mai 2025, 05:00:00",Sortie matinale,Course à pied,,1140,"3,1",,,false,,,'])
+        old = os.path.join(sx.FOLDER, "old.zip")
+        with zipfile.ZipFile(old, "w") as z:
+            z.writestr("activities.csv", "Activity ID,Activity Date,Activity Name,Activity Type,Activity Description,"
+                       "Elapsed Time,Distance\n211,\"May 1, 2025, 5:00:00 AM\",Old name,Run,,1140,3.1\n"
+                       "199,\"Apr 1, 2025, 5:00:00 AM\",Only in the old one,Run,,600,2\n")
+        os.utime(old, (1, 1))   # older than the export made above
+        m = self.run_import()["meta"]
+        self.assertEqual(sorted(m), ["199", "211"])
+        self.assertEqual(m["211"]["name"], "Sortie matinale")
 
     def test_french_export(self):
         self.make(self.FR, ['211,"1 mai 2025, 05:00:00",Sortie matinale,Course à pied,,1140,"3,1",,,false,,,activities/5550001.gpx',

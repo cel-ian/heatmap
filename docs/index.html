@@ -189,7 +189,7 @@
 <div class="panel" id="panel">
   <button class="hide" title="Collapse">–</button>
   <h1>Heatmap</h1>
-  <div class="sub">Updated 2026-12-10 04:11</div>
+  <div class="sub">Updated 2026-12-10 04:36</div>
   <button class="private" id="privBtn" title="Where is my data?">&#128274; Private: stored only on this computer</button>
   <div class="privinfo" id="privInfo">
     This map is a single file on your computer. It has no account, no server and no tracking.<br>
@@ -648,7 +648,7 @@ views.recView = () => {
   const tbl = document.getElementById('recTable');
   tbl.innerHTML = rows.length ? '<tr><th>Distance</th><th>Record</th><th>Pace</th><th>Date</th><th>Activity</th><th>Efforts</th></tr>' + rows.join('')
     : `<tr><td class="muted">${synced ? 'No data yet: the hourly sync fetches it.'
-        : 'Best times come from the automatic Strava sync. Activities from exports and files have none yet.'}</td></tr>`;
+        : 'No best times yet: they come from runs with a GPS track (Strava sync, exports or files).'}</td></tr>`;
   if (glitches.length) tbl.innerHTML += `<tr><td colspan="6" class="muted" style="border:0;padding-top:12px">Set aside (probable GPS error, e.g. a tunnel): ` +
     glitches.map(g => `${DIST.find(d => d[0] === g.name)[2]} in ${dur(g.sec)} (${esc(g.a.name)}, ${dateFmt(g.a.start)})`).join(' · ') + '</td></tr>';
   tbl.onclick = e => { const r = e.target.closest('[data-k]'); if (r) { progDist = r.dataset.k; views.recView(); } };

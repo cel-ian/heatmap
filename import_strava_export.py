@@ -53,26 +53,39 @@ def number(text):
 
 
 def read_export():
-    """(rows of activities.csv, {path inside the export: bytes} for the activity files)."""
-    rows, files = None, {}
-    def take(name, read):
-        low = name.replace("\\", "/").lower()
-        if c.junk(name): return
-        base = low.rsplit("/", 1)[-1]
-        if base == "activities.csv":
-            nonlocal rows
-            rows = list(csv.reader(io.StringIO(read().decode("utf-8-sig", "replace"))))
-        elif "/activities/" in "/" + low and low.endswith((".fit", ".fit.gz", ".gpx", ".gpx.gz", ".tcx", ".tcx.gz")):
-            files["activities/" + base] = read()
-    for path in glob.glob(os.path.join(FOLDER, "**", "*"), recursive=True):
-        if os.path.isdir(path): continue
+    """Every export in the folder, oldest first: [(rows of activities.csv, {path inside: bytes}), ...].
+
+    Each zip is one export; loose files (an unzipped export) are one more. A newer export then
+    wins for the activities both have, so dropping a newer export next to an old one just works.
+    """
+    found = []
+    def reader():
+        rows, files = [None], {}
+        def take(name, read):
+            low = name.replace("\\", "/").lower()
+            if c.junk(name): return
+            base = low.rsplit("/", 1)[-1]
+            if base == "activities.csv":
+                rows[0] = list(csv.reader(io.StringIO(read().decode("utf-8-sig", "replace"))))
+            elif "/activities/" in "/" + low and low.endswith((".fit", ".fit.gz", ".gpx", ".gpx.gz", ".tcx", ".tcx.gz")):
+                files["activities/" + base] = read()
+        return rows, files, take
+    loose = reader()
+    paths = [p for p in glob.glob(os.path.join(FOLDER, "**", "*"), recursive=True) if not os.path.isdir(p)]
+    for path in sorted(paths, key=os.path.getmtime):
         if path.lower().endswith(".zip"):
-            with zipfile.ZipFile(path) as z:     # only what we need: the export also holds photos
-                for n in z.namelist():
-                    if not n.endswith("/"): take(n, lambda n=n: z.read(n))
+            rows, files, take = reader()
+            try:
+                with zipfile.ZipFile(path) as z:     # only what we need: the export also holds photos
+                    for n in z.namelist():
+                        if not n.endswith("/"): take(n, lambda n=n: z.read(n))
+            except zipfile.BadZipFile:
+                print(f"Skipped {os.path.basename(path)}: not a complete zip file."); continue
+            if rows[0]: found.append((rows[0], files))
         else:
-            take(os.path.relpath(path, FOLDER), lambda p=path: open(p, "rb").read())
-    return rows, files
+            loose[2](os.path.relpath(path, FOLDER), lambda p=path: open(p, "rb").read())
+    if loose[0][0]: found.append((loose[0][0], loose[1]))
+    return found
 
 
 def columns(header, rows):
@@ -100,58 +113,64 @@ def read_file(name, data):
         if info and info["start"] == info["utc"]:   # the file doesn't say its time zone: this computer's
             info["start"] = info["utc"].replace(tzinfo=timezone.utc).astimezone().replace(tzinfo=None)
         return info and {"pts": info["pts"], "start": info["start"], "sport": info["sport"], "secs": info["secs"],
-                         "km": info["km"], "elev": info.get("elev"), "hr": info.get("hr")}
+                         "km": info["km"], "elev": info.get("elev"), "hr": info.get("hr"), "samples": info.get("samples")}
     raw = raw.strip()
     pts, _, _, sport = c.b.read_xml_track(raw)
     times = re.findall(rb"<(?:\w+:)?(?:time|Time|Id)>(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:?\d\d)?)", raw)
     start = c.b.local_time(times[0].decode()) if times else None
-    return {"pts": pts, "start": start, "sport": sport or "", "secs": 0, "km": 0}
+    return {"pts": pts, "start": start, "sport": sport or "", "secs": 0, "km": 0, "samples": c.xml_samples(raw)}
 
 
 def main():
     if not os.path.isdir(FOLDER) or not os.listdir(FOLDER):
         os.makedirs(FOLDER, exist_ok=True)
         sys.exit("Put your Strava export (zip or folder) in add-strava-export/ first.")
-    rows, files = read_export()
-    if not rows: sys.exit("No activities.csv found: is this the zip from Strava's 'Download your account'?")
+    exports = read_export()
+    if not exports: sys.exit("No activities.csv found: is this the zip from Strava's 'Download your account'?")
     try: import fitdecode  # noqa: F401
     except ImportError: fitdecode = None
-    header, rows = rows[0], [r for r in rows[1:] if r and r[0].strip()]
-    col = columns(header, rows)
     synced_path = os.path.join(HERE, "tracks-synced.json")
     store = json.load(open(synced_path, encoding="utf-8")) if os.path.exists(synced_path) else {}
     synced, alive = set(store.get("meta") or {}), set(store.get("all_ids") or [])
     # the sync's last full list: an older activity missing from it was deleted on Strava after the export
     last = max((v.get("start", "") for v in (store.get("meta") or {}).values()), default="")
-    out, skipped, no_fit, bad, deleted = {"meta": {}, "tracks": {}}, 0, 0, 0, 0
+    out, skipped, no_fit, bad, deleted = {"meta": {}, "tracks": {}}, set(), set(), set(), set()
+    for rows, files in exports:          # oldest first: a newer export overwrites the same activities
+        import_one(rows, files, out, synced, alive, last, fitdecode, skipped, no_fit, bad, deleted)
+    if no_fit: print(f"{len(no_fit)} activities kept without their map line: run `pip install fitdecode`, then update again.")
+    if bad: print(f"{len(bad)} activities skipped: their date could not be read.")
+    if deleted: print(f"{len(deleted)} activities skipped: deleted on Strava since this export.")
+    json.dump(out, open(os.path.join(HERE, OUT), "w", encoding="utf-8"), ensure_ascii=False)
+    print(f"Strava export: {len(out['meta'])} activities imported ({len(out['tracks'])} with GPS), "
+          f"{len(skipped)} left to the automatic sync.")
+
+
+def import_one(rows, files, out, synced, alive, last, fitdecode, skipped, no_fit, bad, deleted):
+    header, rows = rows[0], [r for r in rows[1:] if r and r[0].strip()]
+    col = columns(header, rows)   # each export can be in another language
     get = lambda r, k: r[col[k]] if col.get(k) is not None and col[k] < len(r) else ""
     for r in rows:
         aid = get(r, "id").strip()
-        if aid in synced: skipped += 1; continue
+        if aid in synced: skipped.add(aid); continue
         when = parse_date(get(r, "date"))
-        if alive and aid not in alive and when and when.strftime("%Y-%m-%dT%H:%M") <= last: deleted += 1; continue
+        if alive and aid not in alive and when and when.strftime("%Y-%m-%dT%H:%M") <= last: deleted.add(aid); continue
         sport, info = sport_of(get(r, "type")), None
         fname = get(r, "file").strip()
         key = "activities/" + fname.replace("\\", "/").rsplit("/", 1)[-1].lower()
         if fname and key in files:
-            if key.endswith((".fit", ".fit.gz")) and not fitdecode: no_fit += 1
+            if key.endswith((".fit", ".fit.gz")) and not fitdecode: no_fit.add(aid)
             else:
                 try: info = read_file(key, files[key])
                 except Exception as e: print(f"Skipped {fname} ({e.__class__.__name__})")
         start = (info or {}).get("start") or when
-        if not start: bad += 1; continue
+        if not start: bad.add(aid); continue
         km = number(get(r, "km")) / (1000 if col["meters"] else 1)
         secs = number(get(r, "elapsed")) or (info or {}).get("secs") or 0
         pts = [] if "virtual" in sport.lower() else (info or {}).get("pts") or []
         c.add(out, aid, get(r, "name").strip() or sport, sport or (info or {}).get("sport") or "Workout", start,
               km or (info or {}).get("km"), secs, pts, number(get(r, "elev")) or (info or {}).get("elev"),
-              number(get(r, "hr")) or (info or {}).get("hr"), "strava-export")
-    if no_fit: print(f"{no_fit} activities kept without their map line: run `pip install fitdecode`, then update again.")
-    if bad: print(f"{bad} activities skipped: their date could not be read.")
-    if deleted: print(f"{deleted} activities skipped: deleted on Strava since this export.")
-    json.dump(out, open(os.path.join(HERE, OUT), "w", encoding="utf-8"), ensure_ascii=False)
-    print(f"Strava export: {len(out['meta'])} activities imported ({len(out['tracks'])} with GPS), "
-          f"{skipped} left to the automatic sync.")
+              number(get(r, "hr")) or (info or {}).get("hr"), "strava-export", (info or {}).get("samples"))
+
 
 
 if __name__ == "__main__":

@@ -49,6 +49,15 @@ def route_points(opener, names, path):
     return pts
 
 
+def route_samples(opener, names, path):
+    """Timed route samples used to calculate running efforts."""
+    tail = path.lstrip("/")
+    match = [n for n in names if n.endswith(tail)]
+    if not match: return []
+    with opener(match[0]) as f:
+        return c.xml_samples(f.read().strip())
+
+
 def xml_events(f):
     """Stream (event, element) from export.xml, skipping its <!DOCTYPE ...]> header:
     since iOS 14 Apple writes a malformed header that strict XML parsers reject."""
@@ -104,9 +113,10 @@ def main():
             if c.overlaps(start, secs, spans):
                 skipped += 1; root.clear(); continue
             pts = route_points(opener, names, route) if route else []
+            samples = route_samples(opener, names, route) if route else []
             n += 1
             c.add(out, f"apple-{start:%Y%m%d%H%M%S}-{n}", f"{sport} · Apple Health", sport, start, km, secs,
-                  pts, hr=hr, source="apple")
+                  pts, hr=hr, source="apple", samples=samples)
             root.clear()
     c.save(out, OUT, "Apple Health", skipped)
 
