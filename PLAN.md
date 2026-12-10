@@ -97,3 +97,17 @@ The app must guide people itself, interactively, free, simple and professional-l
 - [x] 6. About box: description, topics (heatmap, strava, garmin, running, cycling, leaflet, python), demo link.
 - [x] 7. Check the Actions tab: run #19 on 9d5f7f7 green on Windows, macOS and Linux.
 - [x] 8. Close Dependabot PRs #1 and #2 (already done by hand: actions v7).
+- [x] 9. CodeQL default setup on (2026-12-10): scans Python and GitHub Actions on each push and weekly.
+
+## What's left (2026-12-10)
+1. Mac + Windows app (v2): Codex builds it on branch `mac-app` (PyInstaller, GitHub Releases, data outside the app,
+   hourly sync calls the app). Then Claude reviews, the tests run, the author tests the Mac build, merge.
+2. A real test on a Mac: `setup.command` and the new app have never run on a real Mac (only CI).
+   Ask a friend with a Mac; check the "Open Anyway" step and the hourly sync.
+3. Still not verified with a real account or file (see "Not verified yet"): full Garmin bulk export,
+   recent Apple Health export, Strava `/oauth/revoke`, correct-key check, CSV languages other than EN/FR,
+   what Strava answers after a subscription ends, a real drag and drop from Explorer/Finder.
+4. Strava's new API address (`api-v3.strava.com`, from 2027-01-04): switch once it is live and documented.
+   `/oauth/deauthorize` retires 2027-06-01 (we already use `/oauth/revoke`).
+5. Watch the repo: CodeQL and Dependabot alerts, issues and pull requests from users (no promise of support).
+6. Later, only if needed: signed Mac app (Apple Developer, 99 $/yr) to remove the "Open Anyway" step.
