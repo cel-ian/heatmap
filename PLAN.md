@@ -45,7 +45,6 @@ Goal: a public, open-source app inspired by the author's private heatmap
 ## Not verified yet
 - A real full Garmin bulk export: tested on a full-layout export built from 22 real public watch files;
   only summarizedActivities.json is synthetic (format from community parsers). Recent (iOS 17+) Apple export not seen.
-- macOS + Python 3.10 in CI: GitHub had no free Mac runner (infrastructure error); macOS + 3.13 passes.
 - Strava revoke endpoint (`/oauth/revoke`): written from Strava's docs, not tried with a real account.
 - Guided setup: the real Python install (winget, python.org) was not run; `setup.command` never ran on a real Mac
   (only `bash -n`, also in CI). Key check with *correct* keys: assumed (wrong ID / wrong secret replies seen live).
@@ -64,6 +63,9 @@ Goal: a public, open-source app inspired by the author's private heatmap
 - 2026-12-10: setup page takes files by drag and drop (checks each one, then rebuilds), plainer layout and copy,
   nothing ticked by default; heatmap fixes: day-only track dates (12-week chart), start view, hidden empty places/countries,
   Records text for export-only users, phone layout. Not verified: a real drag from Explorer/Finder (only scripted).
+- 2026-12-10 (ea3673d): best times computed from activity files (Codex), GPS jumps filtered; on the author's
+  real export they match Strava's within 1-12 s. Several Strava exports in one folder: all read, newest wins.
+  The author re-ran the full setup with the new ZIP. CI #18 green (gitleaks, Windows, Linux, macOS 3.10 + 3.13).
 - Real export checked (French, 2026-12-10): dates, sports and distances read; activities deleted on Strava after the
   export are skipped (sync's all_ids). Some start times differ from Strava's by 1-2 h: uploads from other apps whose
   files carry no time zone (the export can't tell us which one).
