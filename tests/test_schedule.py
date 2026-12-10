@@ -81,6 +81,14 @@ class WindowsTask(unittest.TestCase):
         self.assertIn("Register-ScheduledTask", calls[0][-1])
         self.assertIn(s.TASK, calls[0][-1])
 
+    def test_frozen_app_in_temp_is_not_scheduled(self):
+        warning = "Unzip Heatmap to a normal folder, then open it again"
+        with mock.patch.object(s.app_paths, "install_warning", return_value=warning), \
+                mock.patch("subprocess.run") as run:
+            with self.assertRaisesRegex(RuntimeError, warning):
+                s.schedule()
+        run.assert_not_called()
+
 
 @unittest.skipUnless(os.environ.get("HEATMAP_REAL_SCHEDULE") == "1", "real scheduler: CI only")
 class RealScheduler(unittest.TestCase):

@@ -229,7 +229,7 @@ def setup(include_private=True):
 def schedule():
     """Run this script every hour in the background (no window), on Windows, macOS or Linux."""
     import platform, subprocess
-    warning = app_paths.mac_install_warning()
+    warning = app_paths.install_warning()
     if warning: raise RuntimeError(warning)
     executable = sys.executable
     args = ["update"] if FROZEN else [os.path.join(BUNDLE_DIR, "heatmap.py"), "update"]
