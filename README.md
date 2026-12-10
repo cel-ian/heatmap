@@ -111,7 +111,7 @@ the real hourly job on each system, and importing a real Garmin watch file.
 | `strava_sync.py` | Strava connection, hourly sync, scheduling on Windows/macOS/Linux |
 | `build_heatmap.py` | Merges every source, removes duplicates, writes `heatmap.html` |
 | `template.html` | The whole app: Leaflet map, calendar, records, year in review |
-| `import_garmin.py`, `import_apple_health.py`, `import_samsung.py`, `importers_common.py` | Importers for app exports |
+| `import_garmin.py`, `import_apple_health.py`, `import_samsung.py`, `import_strava_export.py`, `importers_common.py` | Importers for app exports |
 | `make_demo_data.py`, `demo_routes.json`, `docs/` | The demo (published with GitHub Pages). Routes computed once on OpenStreetMap data (© OpenStreetMap contributors, ODbL) by `tools/fetch_demo_routes.py` |
 | `lib/` | Leaflet 1.9.4, bundled so the page works offline except for map tiles |
 
