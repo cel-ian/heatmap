@@ -24,6 +24,7 @@
   .stats b { display: block; font-size: 20px; color: #fc5200; }
   .stats span { font-size: 11px; color: #aaa; text-transform: uppercase; letter-spacing: .04em; }
   .label { font-size: 11px; color: #aaa; text-transform: uppercase; letter-spacing: .04em; margin: 12px 0 5px; }
+  [hidden] { display: none !important; }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; }
   .chip {
     border: 1px solid #444; background: #222; color: #ddd; border-radius: 999px;
@@ -49,7 +50,7 @@
   .axis { display: flex; justify-content: space-between; font-size: 11px; color: #888; margin-top: 3px; }
   .note { font-size: 11px; color: #777; margin-top: 12px; }
   .pin { width: 28px; height: 28px; border-radius: 50%; background: #fc5200; color: #fff; display: grid; place-items: center; font-size: 16px; box-shadow: 0 0 0 2px #111; }
-  @media (max-width: 700px) { #statsPanel { display: none; } }
+  @media (max-width: 700px) { #statsPanel { display: none; } #panel { top: 62px; max-height: calc(100% - 110px); } }
   /* ---------- tabs + full-page views (Calendar, Records, Year in review) ---------- */
   .tabs { position: absolute; z-index: 2000; top: 14px; left: 50%; transform: translateX(-50%); display: flex; gap: 2px;
           background: rgba(18,18,18,.92); padding: 4px; border-radius: 999px; box-shadow: 0 4px 18px rgba(0,0,0,.4); }
@@ -203,7 +204,7 @@
     <div><b id="n">0</b><span>activities</span></div>
     <div><b id="km">0</b><span>km</span></div>
   </div>
-  <div class="label">Go to</div>
+  <div class="label" id="placesLabel">Go to</div>
   <div class="chips" id="places"></div>
   <div class="label">Sport</div>
   <div class="chips" id="sports"></div>
@@ -224,7 +225,7 @@
   <div class="axis"><span id="wStart"></span><span>this week</span></div>
   <div class="label">km per year</div>
   <div class="bars" id="byYear"></div>
-  <div class="label">km per place</div>
+  <div class="label" id="byPlaceLabel">km per place</div>
   <div class="bars" id="byPlace"></div>
 </div>
 <script>
@@ -269,7 +270,8 @@ let base = bases['Dark'].addTo(map);
 const renderer = L.canvas({ padding: 0.5 });
 const tracks = DATA.map(t => {
   const coords = decode(t.polyline);
-  return { ...t, year: (t.date || '????').slice(0, 4), coords, bounds: L.latLngBounds(coords) };
+  const date = (t.date || '').slice(0, 10);   // older imports stored the time too
+  return { ...t, date, year: date.slice(0, 4) || '????', coords, bounds: L.latLngBounds(coords) };
 });
 const group = L.layerGroup().addTo(map);
 
@@ -355,6 +357,7 @@ const places = [...(CONFIG.places || []).map(p => [p.name, p.bounds, p.country |
 const areaPlaces = places.filter(p => p[2]).map(p => [p[0], L.latLngBounds(p[1]), p[2]]);
 // Rough country lookup for activities outside the named places: config.json "countries" boxes
 const countryBoxes = (CONFIG.countries || []).flatMap(c => (c.boxes || []).map(b => [c.name, L.latLngBounds(b)]));
+const HAS_COUNTRIES = countryBoxes.length > 0 || areaPlaces.length > 0;   // without config.json there are none to show
 function countryOf(lat, lng) {
   const hit = countryBoxes.find(c => c[1].contains([lat, lng]));
   return hit ? hit[0] : 'Other';
@@ -419,7 +422,7 @@ function drawStats(list) {
     <span>This month</span><b>${fmt(sum(month))} km · ${month.length} act.</b>
     <span>Average / activity</span><b>${list.length ? (sum(list) / list.length).toFixed(1) : 0} km</b>
     <span>Longest</span><b title="${longest ? esc(longest.name) + ' · ' + longest.date : ''}">${longest ? longest.km.toFixed(1) + ' km' : '–'}</b>
-    <span>Countries</span><b title="${esc([...countries].join(', '))}">${countries.size}</b>`;
+    ${HAS_COUNTRIES ? `<span>Countries</span><b title="${esc([...countries].join(', '))}">${countries.size}</b>` : ''}`;
 
   // last 12 weeks, Monday to Sunday
   const w0 = monday(now); w0.setDate(w0.getDate() - 7 * 11);
@@ -442,6 +445,7 @@ function drawStats(list) {
   const byPlace = {};
   for (const t of list) byPlace[t.place] = (byPlace[t.place] || 0) + (t.km || 0);
   bars('byPlace', Object.entries(byPlace).sort((a, b) => b[1] - a[1]));
+  for (const id of ['byPlace', 'byPlaceLabel']) document.getElementById(id).hidden = areaPlaces.length === 0;
 }
 
 function chips(el, items, current, onPick) {
@@ -468,6 +472,7 @@ function goTo(p) {
 }
 function renderUI() {
   chips('places', places.map(p => [p[0], p[0]]), null, key => goTo(places.find(x => x[0] === key)));
+  for (const id of ['places', 'placesLabel']) document.getElementById(id).hidden = places.length < 2;   // only "All": nothing to pick
   const sports = ['All', ...new Set([...tracks, ...PINS].map(t => t.sport))];
   chips('sports', sports.map(s => [s, s === 'All' ? 'All' : (sportNames[s] || s)]), state.sport, k => { state.sport = k; renderUI(); draw(); });
   const years = ['All', ...[...new Set([...tracks, ...PINS].map(t => (t.date || '????').slice(0, 4)))].sort()];
@@ -484,12 +489,17 @@ document.querySelectorAll('.panel .hide').forEach(btn => btn.onclick = () => {
   p.classList.toggle('collapsed');
   btn.textContent = p.classList.contains('collapsed') ? '+' : '–';
 });
+if (innerWidth < 700) document.querySelector('#panel .hide').click();   // phone: show the map first
 
 // Start where the most recent activity is
 const last = tracks[tracks.length - 1];
 const home = last && places.find(p => p[2] && L.latLngBounds(p[1]).contains(last.coords[0]));
 if (saved.zoom != null) map.setView([saved.lat, saved.lng], saved.zoom);
-else if (home) goTo(home); else if (last) map.fitBounds(last.bounds);
+else if (home) goTo(home);
+else if (last) {   // the area around the latest activity: tracks starting within ~25 km of it
+  const near = tracks.filter(t => map.distance(t.coords[0], last.coords[0]) < 25000);
+  map.fitBounds(near.reduce((b, t) => b.extend(t.bounds), L.latLngBounds(last.bounds.getSouthWest(), last.bounds.getNorthEast())), { padding: [30, 30] });
+}
 else if (CONFIG.start_view) map.setView(CONFIG.start_view.center, CONFIG.start_view.zoom || 11); else map.setView([20, 0], 2);
 // restore the saved filters only if they still exist
 const known = new Set([...tracks, ...PINS].flatMap(t => [t.sport, (t.date || '').slice(0, 4)]));
@@ -626,8 +636,9 @@ let progDist = efforts['5K'] ? '5K' : (Object.keys(efforts)[0] || null);
 views.recView = () => {
   const runs = ACTS.filter(a => a.cal === 'Run' && a.gps).length, done = Object.keys(EFFORTS).length;
   const left = ACTS.filter(a => a.cal === 'Run' && a.gps && !(String(a.id) in EFFORTS)).length;
+  const synced = ACTS.some(a => !a.source);   // best efforts come from the Strava sync only
   document.getElementById('recSub').textContent = `Best times over all your runs since ${allYears[0] || '–'}.` +
-    (left > 0 ? ` ${left} runs still to fetch (hourly sync).` : '');
+    (synced && left > 0 ? ` ${left} runs still to fetch (hourly sync).` : '');
   const recent = Date.now() - 30 * 864e5;
   const rows = DIST.filter(([k]) => efforts[k]).map(([k, m, label]) => {
     const b = best(k), isNew = new Date(b.a.start) > recent;
@@ -636,7 +647,8 @@ views.recView = () => {
   });
   const tbl = document.getElementById('recTable');
   tbl.innerHTML = rows.length ? '<tr><th>Distance</th><th>Record</th><th>Pace</th><th>Date</th><th>Activity</th><th>Efforts</th></tr>' + rows.join('')
-    : '<tr><td class="muted">No data yet: the hourly sync fetches it.</td></tr>';
+    : `<tr><td class="muted">${synced ? 'No data yet: the hourly sync fetches it.'
+        : 'Best times come from the automatic Strava sync. Activities from exports and files have none yet.'}</td></tr>`;
   if (glitches.length) tbl.innerHTML += `<tr><td colspan="6" class="muted" style="border:0;padding-top:12px">Set aside (probable GPS error, e.g. a tunnel): ` +
     glitches.map(g => `${DIST.find(d => d[0] === g.name)[2]} in ${dur(g.sec)} (${esc(g.a.name)}, ${dateFmt(g.a.start)})`).join(' · ') + '</td></tr>';
   tbl.onclick = e => { const r = e.target.closest('[data-k]'); if (r) { progDist = r.dataset.k; views.recView(); } };
@@ -706,7 +718,7 @@ views.sumView = () => {
   document.getElementById('sumBig').innerHTML = [
     [fmt(km(acts)) + (diff !== null ? `<small>${diff >= 0 ? '+' : ''}${diff}% vs ${+y - 1}</small>` : ''), 'km'],
     [acts.length, 'activities'], [fmt(hrs(acts)), 'hours'], [fmt(acts.reduce((s, a) => s + (a.elev || 0), 0)), 'm climbed'],
-    [days, 'active days'], [countries.size, countries.size === 1 ? 'country' : 'countries']]
+    [days, 'active days'], ...(HAS_COUNTRIES ? [[countries.size, countries.size === 1 ? 'country' : 'countries']] : [])]
     .map(([v, l]) => `<div><b>${v}</b><span>${l}</span></div>`).join('');
   // by sport
   const bySport = {};

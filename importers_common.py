@@ -64,7 +64,7 @@ def add(out, aid, name, sport, start, km, secs, pts=(), elev=0, hr=None, source=
                         "source": source}
     if gps:
         out["tracks"][aid] = {"id": aid, "name": name, "sport": b.norm_sport(sport),
-                              "date": start.strftime("%Y-%m-%dT%H:%M:%S"), "km": b.km(pts),
+                              "date": start.strftime("%Y-%m-%d"), "km": b.km(pts),
                               "polyline": b.encode_polyline(b.thin(pts))}
 
 

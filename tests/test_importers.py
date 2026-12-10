@@ -175,6 +175,7 @@ class StravaExport(Sandbox):
         m = out["meta"]
         self.assertEqual(sorted(m), ["111", "112", "113", "114", "115"])
         self.assertEqual(sorted(out["tracks"]), ["111", "112"])          # files found through the Filename column
+        self.assertEqual(out["tracks"]["111"]["date"], "2025-05-01")   # a day only: the page reads it as one
         self.assertEqual((m["111"]["km"], m["111"]["elapsed"], m["111"]["hr"], m["111"]["start"]), (3.1, 1140, 150.0, "2025-05-01T05:00:00"))   # from the GPX
         self.assertEqual((m["112"]["name"], m["112"]["sport"]), ("Paris, by bike", "Ride"))
         self.assertEqual((m["113"]["gps"], m["113"]["km"], m["113"]["start"]), (False, 5.0, local(2025, 5, 4, 18)))   # no file: CSV time

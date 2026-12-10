@@ -41,6 +41,49 @@ class WelcomePage(unittest.TestCase):
         r = c.getresponse()
         return r.status, r.getheader("Location"), r.read()
 
+    def upload(self, source, name, data, key=True, host=None):
+        c = http.client.HTTPConnection("localhost", self.port, timeout=10)
+        headers = {"Host": host or f"localhost:{self.port}", "X-Source": source, "X-Name": name}
+        if key: headers["X-Key"] = welcome.KEY
+        c.request("POST", "/api/upload", data, headers)
+        r = c.getresponse()
+        return r.status, json.loads(r.read() or b"{}")
+
+    def strava_zip(self, rows=3):
+        import zipfile
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as z:
+            z.writestr("activities.csv", "Activity ID,Activity Date\n" + "".join(f"{i},x\n" for i in range(rows)))
+        return buf.getvalue()
+
+    def test_drop_a_file(self):
+        with mock.patch.object(welcome, "HERE", self.dir):
+            status, r = self.upload("strava_export", "export%20%C3%A9t%C3%A9.zip", self.strava_zip())
+            self.assertEqual((status, r["ok"]), (200, True))
+            self.assertTrue(os.path.exists(os.path.join(self.dir, "add-strava-export", "export été.zip")))
+            ok = json.loads(self.request("POST", "/api/check", {"source": "strava_export"})[2])
+            self.assertEqual(ok, {"ok": True, "message": "Strava export found: 3 activities."})
+            # a zip that isn't a Strava export is named as such
+            self.assertEqual(self.upload("garmin", "broken.zip", b"not a zip")[0], 400)   # not kept
+            self.upload("garmin", "photos.zip", self.strava_zip())
+            bad = json.loads(self.request("POST", "/api/check", {"source": "garmin"})[2])
+            self.assertFalse(bad["ok"])
+            # a folder keeps its own sub-folders (Samsung Health)
+            self.assertEqual(self.upload("samsung", "samsunghealth_1/a/b.csv", b"x")[0], 200)
+            self.assertTrue(os.path.exists(os.path.join(self.dir, "add-samsung", "samsunghealth_1", "a", "b.csv")))
+
+    def test_drop_is_private_and_stays_in_its_folder(self):
+        with mock.patch.object(welcome, "HERE", self.dir):
+            self.assertEqual(self.upload("files", "a.gpx", b"<gpx/>", key=False)[0], 403)
+            self.assertEqual(self.upload("files", "a.gpx", b"<gpx/>", host="evil.example:80")[0], 403)
+            for name in ("../a.gpx", "x%2F..%2F..%2Fa.gpx", "..%5Ca.gpx", "a.exe", ".."):
+                self.assertEqual(self.upload("files", name, b"x")[0], 400, name)
+            self.assertEqual(self.upload("strava", "a.zip", b"x")[0], 400)       # no folder for the live sync
+            self.assertEqual(self.upload("nope", "a.zip", b"x")[0], 400)
+            with mock.patch.object(welcome, "UPLOAD_MAX", 10):
+                self.assertEqual(self.upload("files", "a.gpx", b"x" * 11)[0], 413)
+            self.assertEqual(os.listdir(self.dir), [])                             # nothing written anywhere
+
     def test_page_and_state(self):
         status, _, html = self.request("GET", "/")
         self.assertEqual(status, 200)

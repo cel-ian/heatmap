@@ -5,7 +5,7 @@ and opens welcome.html: pick your apps, your sports, activities without GPS, hou
 then connect Strava. Nothing here is reachable from another computer, and every request must
 carry a random key that only the page opened by this program knows.
 """
-import json, os, secrets, sys, threading, urllib.parse, webbrowser
+import csv, glob, io, json, os, re, secrets, sys, threading, urllib.parse, webbrowser, zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -88,6 +88,63 @@ def build():
     STATUS["building"] = False
 
 
+UPLOAD_MAX = 6 * 1024 ** 3          # Apple Health exports can be a few GB
+UPLOAD_EXT = (".zip", ".gpx", ".tcx", ".fit", ".gz", ".xml", ".csv", ".json")
+
+
+def upload_path(source, name):
+    """Where a dropped file goes: inside that app's folder, keeping a folder's own sub-folders. None = refuse."""
+    src = heatmap.SOURCES.get(source)
+    if not src or not src.get("folder"): return None
+    raw = re.split(r"[/\\]", urllib.parse.unquote(name or ""))
+    if ".." in raw: return None
+    parts = [re.sub(r'[<>:"|?*\x00-\x1f]', "_", p).strip(" .") for p in raw]
+    parts = [p for p in parts if p]
+    if not parts or not parts[-1].lower().endswith(UPLOAD_EXT): return None
+    root = os.path.realpath(os.path.join(HERE, src["folder"]))
+    path = os.path.realpath(os.path.join(root, *parts))
+    return path if path.startswith(root + os.sep) else None
+
+
+def zips(folder):
+    for z in sorted(glob.glob(os.path.join(folder, "*.zip"))):
+        try: yield zipfile.ZipFile(z)
+        except zipfile.BadZipFile: pass
+
+
+def peek(source):
+    """A quick look at what was dropped, in plain words: (ok, message)."""
+    src = heatmap.SOURCES.get(source) or {}
+    folder = os.path.join(HERE, src.get("folder") or "_")
+    if not os.path.isdir(folder): return False, "Nothing here yet."
+    every = [os.path.relpath(p, folder).replace(os.sep, "/").lower() for p in glob.glob(os.path.join(folder, "**", "*"), recursive=True)]
+    if source == "strava_export":
+        for z in zips(folder):
+            name = next((n for n in z.namelist() if n.lower().rsplit("/", 1)[-1] == "activities.csv"), None)
+            if name:
+                rows = list(csv.reader(io.TextIOWrapper(z.open(name), encoding="utf-8-sig", errors="replace")))
+                return True, f"Strava export found: {max(0, len(rows) - 1)} activities."
+        if any(p.endswith("activities.csv") for p in every): return True, "Strava export found (unzipped folder)."
+        return False, "This doesn't look like a Strava export: there's no activities.csv inside. Use the zip from Strava's email."
+    if source == "garmin":
+        names = [n.lower() for z in zips(folder) for n in z.namelist()] + every
+        if any("di_connect" in n or n.endswith(".fit") for n in names):   # Garmin's export: DI_CONNECT/ folders, .fit files
+            return True, "Garmin export found."
+        return False, "This doesn't look like a Garmin export. Use the zip from Garmin's email."
+    if source == "apple":
+        names = [n.lower() for z in zips(folder) for n in z.namelist()] + every
+        if any(n.endswith("export.xml") for n in names): return True, "Apple Health export found."
+        return False, "This doesn't look like an Apple Health export: there's no export.xml inside. Use export.zip from the Health app."
+    if source == "samsung":
+        csvs = glob.glob(os.path.join(folder, "samsunghealth_*", "com.samsung.shealth.exercise.*.csv"))
+        if csvs:
+            with open(csvs[0], encoding="utf-8-sig", errors="replace") as f: n = sum(1 for _ in f) - 2
+            return True, f"Samsung Health export found: {max(0, n)} workouts."
+        return False, "This doesn't look like a Samsung Health export. Drop the whole samsunghealth_... folder."
+    n = sum(p.endswith((".gpx", ".tcx", ".fit", ".gpx.gz", ".tcx.gz", ".fit.gz")) for p in every)
+    return (n > 0), (f"{n} activity file{'s' if n != 1 else ''} in the folder." if n else "No .gpx, .tcx or .fit files yet.")
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
 
@@ -120,9 +177,33 @@ class Handler(BaseHTTPRequestHandler):
         if url.path == "/api/status": return self.send(200, STATUS)
         self.send(404, "Not found", "text/plain")
 
+    def upload(self, n):
+        """A file dropped on the page, written in pieces (exports can be several GB)."""
+        allowed = self.local() and self.headers.get("X-Key") == KEY
+        path = upload_path(self.headers.get("X-Source"), self.headers.get("X-Name")) if allowed else None
+        if not allowed or not path or n > UPLOAD_MAX:
+            if n <= 100_000: self.rfile.read(n)     # small: read it, so macOS doesn't reset the connection
+            else: self.close_connection = True
+            code, msg = (403, "forbidden") if not allowed else (413, "too large") if path else (400, "not a file this app reads")
+            return self.send(code, {"error": msg})
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        tmp, left = path + ".part", n
+        with open(tmp, "wb") as f:
+            while left > 0:
+                chunk = self.rfile.read(min(left, 1 << 20))
+                if not chunk: break
+                f.write(chunk); left -= len(chunk)
+        if left:
+            os.remove(tmp); return self.send(400, {"error": "upload interrupted"})
+        if path.lower().endswith(".zip") and not zipfile.is_zipfile(tmp):   # half-downloaded, or not a zip at all
+            os.remove(tmp); return self.send(400, {"error": "this isn't a complete zip file (maybe the download didn't finish)"})
+        os.replace(tmp, path)
+        return self.send(200, {"ok": True, "size": n})
+
     def do_POST(self):
-        # read the body first, even to refuse: closing with unread data makes macOS reset the connection
         n = max(0, int(self.headers.get("Content-Length") or 0))
+        if urllib.parse.urlparse(self.path).path == "/api/upload": return self.upload(n)
+        # read the body first, even to refuse: closing with unread data makes macOS reset the connection
         if n > 100_000: self.close_connection = True; return self.send(413, {"error": "too large"})
         raw = self.rfile.read(n) if n else b""
         if not self.local() or self.headers.get("X-Key") != KEY: return self.send(403, {"error": "forbidden"})
@@ -137,6 +218,9 @@ class Handler(BaseHTTPRequestHandler):
             if src and d.get("page") and src.get("url"): webbrowser.open(src["url"])
             if d.get("source") == "strava_api": webbrowser.open(strava_sync.API_SETTINGS)
             return self.send(200, {"ok": True})
+        if path == "/api/check":    # what's in an app's folder now, in plain words
+            ok, msg = peek(d.get("source"))
+            return self.send(200, {"ok": ok, "message": msg})
         if path == "/api/build":
             if not STATUS["building"]:
                 STATUS.update(building=True, done=False, error="")   # set now, so the page never sees an old "done"

@@ -6,56 +6,53 @@
 <title>Heatmap setup</title>
 <link rel="icon" href="/app-logo.svg">
 <style>
-  :root { --o: #fc5200; }
+  :root { --o: #fc5200; --line: #2b2b2b; --dim: #9a9a9a; }
   * { box-sizing: border-box; }
-  body { margin: 0; background: #111; color: #eee; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
-  main { max-width: 680px; margin: 0 auto; padding: 40px 20px 80px; }
-  header { display: flex; gap: 14px; align-items: center; margin-bottom: 8px; }
-  header img { width: 52px; height: 52px; }
-  h1 { font-size: 26px; margin: 0; }
-  h2 { font-size: 18px; margin: 0 0 4px; }
-  .sub { color: #999; margin: 0 0 14px; font-size: 14px; }
-  .card { background: #1a1a1a; border: 1px solid #2a2a2a; border-radius: 14px; padding: 18px 20px; margin: 16px 0; }
-  .card.step { display: none; }
-  .card.step.show { display: block; }
-  .num { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: #2b2b2b;
-         color: var(--o); font-size: 13px; font-weight: 700; margin-right: 8px; }
-  .priv { border-color: #1f4d2e; background: #12201a; }
-  .priv ul { margin: 6px 0 0; padding-left: 20px; color: #cfe8d6; font-size: 14px; }
-  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }
-  label.opt { display: flex; gap: 10px; align-items: flex-start; border: 1px solid #333; border-radius: 10px; padding: 10px 12px;
-              cursor: pointer; background: #202020; user-select: none; }
-  label.opt:hover { border-color: var(--o); }
-  label.opt:has(input:checked) { border-color: var(--o); background: #2a1a12; }
-  label.opt input { accent-color: var(--o); margin-top: 3px; }
-  label.opt small { display: block; color: #999; font-size: 12px; }
-  .choice { display: flex; gap: 10px; flex-wrap: wrap; }
-  .how { color: #bbb; font-size: 14px; margin: 6px 0 10px; }
-  input[type=text], input[type=password] { width: 100%; padding: 9px 11px; border-radius: 8px; border: 1px solid #444;
-              background: #0e0e0e; color: #eee; font: inherit; margin: 4px 0 10px; }
-  button { font: inherit; border-radius: 999px; padding: 9px 18px; cursor: pointer; border: 1px solid #444; background: #232323; color: #eee; }
-  button:hover { border-color: var(--o); }
-  button.main { background: var(--o); border-color: var(--o); color: #fff; font-weight: 600; padding: 11px 26px; }
+  body { margin: 0; background: #151515; color: #e8e8e8; font: 15px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 620px; margin: 0 auto; padding: 36px 20px 80px; }
+  header { display: flex; gap: 10px; align-items: center; }
+  header img { width: 30px; height: 30px; }
+  h1 { font-size: 20px; margin: 0; font-weight: 600; }
+  .intro { color: var(--dim); font-size: 14px; margin: 10px 0 6px; }
+  h2 { font-size: 15px; font-weight: 600; margin: 0 0 2px; }
+  .sub { color: var(--dim); margin: 0 0 12px; font-size: 13.5px; }
+  .step { display: none; border-top: 1px solid var(--line); padding: 22px 0 6px; margin-top: 18px; }
+  .step.show { display: block; }
+  .list { display: grid; gap: 2px; }
+  .list.cols { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); }
+  label.opt { display: flex; gap: 10px; align-items: flex-start; padding: 7px 8px; margin: 0 -8px; border-radius: 6px; cursor: pointer; user-select: none; }
+  label.opt:hover { background: #1d1d1d; }
+  label.opt input { accent-color: var(--o); margin: 4px 0 0; flex: none; }
+  label.opt small { display: block; color: var(--dim); font-size: 13px; }
+  .choice { display: grid; gap: 2px; }
+  .how { color: #c4c4c4; font-size: 14px; margin: 6px 0 10px; }
+  input[type=text], input[type=password] { width: 100%; padding: 8px 10px; border-radius: 6px; border: 1px solid #3d3d3d;
+              background: #0f0f0f; color: #eee; font: inherit; margin: 4px 0 10px; }
+  button { font: inherit; font-size: 14px; border-radius: 6px; padding: 7px 14px; cursor: pointer; border: 1px solid #3d3d3d; background: #1e1e1e; color: #eee; }
+  button:hover { border-color: #666; }
+  button.main, button.next { background: var(--o); border-color: var(--o); color: #fff; font-weight: 600; }
+  button.main { padding: 9px 20px; }
+  button.main:hover, button.next:hover { filter: brightness(1.08); }
   button:disabled { opacity: .5; cursor: default; }
+  button.link { background: none; border-color: transparent; color: #bbb; padding-left: 4px; padding-right: 4px; }
+  button.link:hover { color: #fff; text-decoration: underline; }
   .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
   .err { color: #ff8a65; margin-top: 10px; }
   .ok { color: #7bd88f; }
-  .muted { color: #888; font-size: 13px; }
-  .bar { height: 6px; background: #2a2a2a; border-radius: 3px; overflow: hidden; margin: 12px 0; }
+  .muted { color: #8a8a8a; font-size: 13px; }
+  .bar { height: 4px; background: #2a2a2a; border-radius: 2px; overflow: hidden; margin: 12px 0; }
   .bar i { display: block; height: 100%; width: 30%; background: var(--o); animation: slide 1.2s infinite ease-in-out; }
   @keyframes slide { 0% { margin-left: -30%; } 100% { margin-left: 100%; } }
-  code { background: #0e0e0e; padding: 1px 5px; border-radius: 4px; }
+  code { background: #0e0e0e; padding: 1px 5px; border-radius: 4px; font-size: 13px; }
+  footer { border-top: 1px solid var(--line); margin-top: 28px; padding-top: 14px; }
   /* Strava wizard */
-  h3 { font-size: 16px; margin: 4px 0 6px; }
-  .wzhead { display: flex; justify-content: space-between; align-items: center; margin: 2px 0 8px; }
+  h3 { font-size: 15px; margin: 4px 0 6px; }
+  .wzhead { display: flex; justify-content: space-between; align-items: center; margin: 8px 0; }
   .dots { display: flex; gap: 6px; }
-  .dots i { width: 22px; height: 4px; border-radius: 2px; background: #333; }
+  .dots i { width: 22px; height: 3px; border-radius: 2px; background: #333; }
   .dots i.on { background: var(--o); }
-  button.next { background: var(--o); border-color: var(--o); color: #fff; font-weight: 600; }
-  button.link { background: none; border-color: transparent; color: #bbb; padding-left: 4px; padding-right: 4px; }
-  button.link:hover { color: #fff; border-color: transparent; text-decoration: underline; }
   .mock { margin: 14px 0 10px; }
-  .mock svg { width: 100%; height: auto; display: block; border-radius: 10px; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .mock svg { width: 100%; height: auto; display: block; border-radius: 8px; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
   .mock figcaption { color: #888; font-size: 12px; margin-top: 6px; }
   .badge { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--o);
            color: #fff; font-size: 11px; font-weight: 700; margin-right: 7px; vertical-align: 1px; }
@@ -64,71 +61,68 @@
   .field .lbl { color: #bbb; font-size: 13px; }
   .field .val { font: 14px ui-monospace, Consolas, monospace; color: #fff; }
   .field small { color: #888; grid-column: 1 / -1; font-size: 12px; margin-top: -2px; }
-  button.copy { padding: 6px 14px; font-size: 13px; grid-row: span 2; }
+  button.copy { padding: 5px 12px; font-size: 13px; grid-row: span 2; }
   button.copy.done { border-color: #2f7a45; color: #7bd88f; }
   .hint { font-size: 12px; margin: -6px 0 10px; min-height: 16px; color: #888; }
   .hint.good { color: #7bd88f; } .hint.bad { color: #ff8a65; }
   input.bad { border-color: #ff8a65; }
-  .alt { margin-top: 16px; padding: 12px 14px; border: 1px dashed #3a3a3a; border-radius: 10px; color: #bbb; font-size: 14px; }
+  /* adding files */
+  .src { padding: 14px 0; border-top: 1px solid #242424; }
+  .src:first-of-type { border-top: 0; }
+  .drop { display: block; margin-top: 10px; border: 1px dashed #555; border-radius: 8px; padding: 18px 14px; text-align: center;
+          color: #bbb; font-size: 14px; cursor: pointer; }
+  .drop:hover, .drop.over { border-color: var(--o); color: #fff; background: #1b1714; }
+  .drop input { display: none; }
+  .drop u { text-decoration-color: #777; }
+  .prog { height: 3px; background: #2a2a2a; border-radius: 2px; margin-top: 8px; overflow: hidden; }
+  .prog i { display: block; height: 100%; width: 0; background: var(--o); transition: width .2s; }
+  .state { font-size: 13.5px; margin-top: 8px; min-height: 20px; }
+  .state.ok::before { content: "✓ "; } .state.bad { color: #ff8a65; }
 </style>
 </head>
 <body>
 <main>
-  <header><img src="/app-logo.svg" alt=""><div><h1 id="title">Welcome to Heatmap</h1>
-    <div class="sub" style="margin:0">Your activities on one map, with your calendar, records and year in review.</div></div></header>
+  <header><img src="/app-logo.svg" alt=""><h1 id="title">Set up your heatmap</h1></header>
+  <p class="intro">Pick where your activities come from. Everything stays on this computer: there's no account, and the
+    only thing that goes online is the connection to Strava, if you use it.</p>
 
-  <section class="card priv">
-    <h2>🔒 Your data stays on this computer</h2>
-    <ul>
-      <li>No account, no server, no tracking. This page itself runs on your computer only.</li>
-      <li>Strava sends your activities straight here, through your own Strava key. Nobody else gets it, not even the people who made this app.</li>
-      <li>Exports from other apps are read from folders on this computer.</li>
-      <li>You can change these choices any time, or remove everything with <code>python heatmap.py disconnect</code>.</li>
-    </ul>
+  <section class="step show" id="s-apps">
+    <h2>Where your activities are</h2>
+    <p class="sub">Tick every app you've recorded with. You'll add the export files right after saving.</p>
+    <div class="list" id="apps"></div>
   </section>
 
-  <!-- 1. apps -->
-  <section class="card step show" id="s-apps">
-    <h2><span class="num">1</span>Which apps do you use?</h2>
-    <p class="sub">Tick all that apply. Strava updates by itself; the others take one export.</p>
-    <div class="grid" id="apps"></div>
+  <section class="step show" id="s-sports">
+    <h2>Sports</h2>
+    <p class="sub">The others stay off the map and out of the stats. You can change this later.</p>
+    <div class="list cols" id="sports"></div>
   </section>
 
-  <!-- 2. sports -->
-  <section class="card step show" id="s-sports">
-    <h2><span class="num">2</span>Which sports do you do?</h2>
-    <p class="sub">Only these are downloaded and shown. You can change it later.</p>
-    <div class="grid" id="sports"></div>
-  </section>
-
-  <!-- 3. no GPS -->
-  <section class="card step show" id="s-gps">
-    <h2><span class="num">3</span>Activities without GPS?</h2>
-    <p class="sub">Treadmill, indoor bike, pool, gym, or anything entered by hand. They have no line on the map.</p>
+  <section class="step show" id="s-gps">
+    <h2>Activities without a GPS track</h2>
+    <p class="sub">Treadmill runs, indoor rides, pool swims, gym sessions, anything typed in by hand.</p>
     <div class="choice">
-      <label class="opt"><input type="radio" name="nogps" value="1"><span>Include them<small>In your calendar, totals and year in review</small></span></label>
-      <label class="opt"><input type="radio" name="nogps" value="0"><span>Leave them out<small>Only activities with a GPS track</small></span></label>
+      <label class="opt"><input type="radio" name="nogps" value="1"><span>Count them<small>In the calendar, totals and year in review. They just have no line on the map.</small></span></label>
+      <label class="opt"><input type="radio" name="nogps" value="0"><span>Leave them out</span></label>
     </div>
   </section>
 
-  <!-- 4. Strava -->
-  <section class="card step" id="s-strava">
-    <h2><span class="num">4</span>Connect Strava</h2>
-    <div id="stravaDone" class="ok" style="display:none">✓ Strava is connected. <button id="reconnect" style="margin-left:8px">Connect again</button></div>
+  <section class="step" id="s-strava">
+    <h2>Strava connection</h2>
+    <div id="stravaDone" class="ok" style="display:none">Strava is connected. <button id="reconnect" style="margin-left:8px">Connect again</button></div>
     <div id="wizard">
       <div class="wzhead"><span class="muted" id="wzLabel">Step 1 of 4</span><span class="dots" id="wzDots"><i></i><i></i><i></i><i></i></span></div>
 
       <!-- 0: why -->
       <div class="wz" data-i="0">
         <h3>Create your own Strava key</h3>
-        <p class="how">Strava asks each person who uses an app like this one to create a personal key. It takes about 2 minutes,
-          and it means your activities go from Strava to this computer only: nobody else gets them, not even the people who made this app.</p>
-        <p class="how"><b>Strava requires a Strava subscription</b> for this (since June 2026). Then new activities appear by themselves, every hour.</p>
-        <div class="row"><button class="next" data-go="1">I have a subscription: start</button>
-          <button class="link" data-go="2" id="haveApp">I already have a Strava API app</button></div>
-        <div class="alt"><b>No subscription?</b> Use a Strava export instead: free, a copy of all your activities,
-          but new ones only appear when you drop a newer export.
-          <div class="row"><button id="useExport">Use a Strava export instead</button></div></div>
+        <p class="how">Strava only lets an app like this read your activities through a key you create on your own account.
+          It takes about two minutes, and you only do it once.</p>
+        <p class="how">Strava asks for a paid subscription for this since June 2026. Without one, untick Strava above and use the
+          Strava export: same activities, but you add a new export yourself when you want the map updated.</p>
+        <div class="row"><button class="next" data-go="1">Start</button>
+          <button class="link" data-go="2" id="haveApp">I already have a Strava API app</button>
+          <button class="link" id="useExport">Use the export instead</button></div>
       </div>
 
       <!-- 1: create the app -->
@@ -227,30 +221,32 @@
     </div>
     <label class="opt" id="privateRow" style="margin-top:10px"><input type="checkbox" id="private">
       <span>Include activities set to “Only You”<small>Your private activities are yours too: they stay on this computer like the rest.</small></span></label>
+    <label class="opt" id="privateRow" style="margin-top:10px"><input type="checkbox" id="private">
+      <span>Include activities set to “Only You”<small>They stay on this computer like the rest.</small></span></label>
   </section>
 
-  <!-- 5. hourly -->
-  <section class="card step show" id="s-hourly">
-    <h2><span class="num" id="hourlyNum">4</span>Keep it up to date</h2>
+  <section class="step show" id="s-hourly">
+    <h2>Updates</h2>
     <label class="opt"><input type="checkbox" id="hourly">
-      <span>Update my heatmap every hour in the background<small>New Strava activities and new exports appear by themselves. Recommended.</small></span></label>
+      <span>Update the map every hour in the background<small>Picks up new Strava activities and any file you add to the folders, while this computer is on.</small></span></label>
   </section>
 
-  <div class="row"><button class="main" id="save">Save and connect</button><span class="muted" id="saveNote"></span></div>
+  <div class="row" style="margin-top:22px"><button class="main" id="save">Save</button><span class="muted" id="saveNote"></span></div>
   <div class="err" id="err"></div>
 
-  <!-- done -->
-  <section class="card step" id="s-done">
-    <h2>✓ All set</h2>
+  <section class="step" id="s-done">
+    <h2 id="doneTitle">Saved</h2>
     <p class="ok" id="stravaOk" style="display:none">Strava is connected.</p>
     <div id="notes" class="muted"></div>
     <div id="exports"></div>
-    <h2 style="margin-top:18px">Your heatmap</h2>
-    <div id="buildBox"><div class="bar"><i></i></div><p class="muted">Building your heatmap...<span id="stravaSlow"> The first Strava sync fetches your history step by step
-      (Strava allows a limited number of requests per hour), so older activities may take a few hourly updates to all appear.</span></p></div>
+    <h2 style="margin-top:22px">Your map</h2>
+    <div id="buildBox"><div class="bar"><i></i></div><p class="muted">Building your map...<span id="stravaSlow"> The first Strava sync fetches your history in batches
+      (Strava limits requests per hour), so older activities can take a few hourly updates to all appear.</span></p></div>
     <div class="row"><button class="main" id="finish" disabled>Open my heatmap</button>
       <button id="back">Change my choices</button></div>
   </section>
+
+  <footer class="muted">To remove everything later, including the Strava connection: <code>python heatmap.py disconnect</code>.</footer>
 </main>
 <script>
 const KEY = '__KEY__';
@@ -259,13 +255,29 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;'
 const api = (path, body) => fetch(path, { method: 'POST', headers: { 'X-Key': KEY, 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) }).then(r => r.json());
 const params = new URLSearchParams(location.search);
 let S, wz = 0, keysOk = false;
+// one line per app: what you get and what it takes
+const NOTE = {
+  strava: 'Syncs by itself every hour. Strava asks for a paid subscription for this.',
+  strava_export: 'Your whole history as one zip, no subscription needed. Strava emails it, usually within a few hours.',
+  garmin: 'Your whole history as one zip. Garmin emails it, which can take a few days.',
+  apple: 'export.zip from the Health app on your iPhone. Includes Apple Watch workouts.',
+  samsung: 'The folder Samsung Health lets you download from its settings.',
+  files: 'Single .gpx, .tcx or .fit files, from Coros, Polar, Suunto, Wahoo, Komoot or anywhere else.',
+};
+// what to drop for each app, and where it comes from
+const DROP = {
+  strava_export: ['Drop the zip from Strava\'s email here', '.zip', false],
+  garmin: ['Drop the zip from Garmin\'s email here', '.zip', false],
+  apple: ['Drop export.zip here', '.zip', false],
+  samsung: ['Drop the samsunghealth_… folder here', '', true],
+  files: ['Drop .gpx, .tcx or .fit files here', '.gpx,.tcx,.fit,.gz', false],
+};
 
 function checked(name) { return [...document.querySelectorAll(`input[name=${name}]:checked`)].map(i => i.value); }
 function refresh() {
   const strava = checked('app').includes('strava');
   $('s-strava').classList.toggle('show', strava);
-  $('hourlyNum').textContent = strava ? 5 : 4;
-  $('save').textContent = strava && !S.strava_connected ? 'Save and connect' : 'Save';
+  $('save').textContent = strava && !S.strava_connected ? 'Save and connect Strava' : 'Save';
   $('stravaDone').style.display = S.strava_connected ? '' : 'none';
   $('wizard').style.display = S.strava_connected ? 'none' : '';
   $('privateRow').style.display = S.strava_connected || wz === 3 ? '' : 'none';
@@ -317,8 +329,8 @@ async function load() {
   S = await fetch('/api/state').then(r => r.json());
   if (!S.first_time) $('title').textContent = 'Heatmap settings';
   $('apps').innerHTML = Object.entries(S.apps).map(([k, a]) =>
-    `<label class="opt"><input type="checkbox" name="app" value="${k}" ${S.sources.includes(k) || (S.first_time && k === 'strava') ? 'checked' : ''}>
-     <span>${esc(a.name)}<small>${k === 'strava' ? 'Automatic, every hour (needs a Strava subscription)' : k === 'strava_export' ? 'A one-off copy of all your activities' : 'One export, imported by itself'}</small></span></label>`).join('');
+    `<label class="opt"><input type="checkbox" name="app" value="${k}" ${S.sources.includes(k) ? 'checked' : ''}>
+     <span>${esc(a.name)}<small>${esc(NOTE[k] || '')}</small></span></label>`).join('');
   $('sports').innerHTML = Object.entries(S.sport_names).map(([k, n]) =>
     `<label class="opt"><input type="checkbox" name="sport" value="${k}" ${S.sports.includes(k) ? 'checked' : ''}><span>${esc(n)}</span></label>`).join('');
   document.querySelector(`input[name=nogps][value="${S.no_gps ? 1 : 0}"]`).checked = true;
@@ -363,27 +375,98 @@ $('save').onclick = async () => {
 };
 
 function done() {
-  document.querySelectorAll('.card.step').forEach(c => c.classList.remove('show'));
+  document.querySelectorAll('.step').forEach(c => c.classList.remove('show'));
   $('save').parentElement.style.display = 'none';
   $('s-done').classList.add('show');
+  document.querySelector('.intro').hidden = true;
   $('stravaOk').style.display = params.get('strava') === 'ok' ? '' : 'none';
   $('stravaSlow').style.display = checked('app').includes('strava') ? '' : 'none';
   $('notes').innerHTML = params.getAll('note').map(n => `<p>${esc(n)}</p>`).join('');
   const folders = Object.entries(S.apps).filter(([k, a]) => a.folder && (checked('app').includes(k) || S.sources.includes(k)));
-  $('exports').innerHTML = folders.map(([k, a]) => `<div class="card" style="background:#151515">
-      <h2>${esc(a.name)}</h2><p class="how">${esc(a.steps)}</p>
-      <div class="row">${a.url ? `<button data-page="${k}">Open the export page</button>` : ''}<button data-folder="${k}">Open the folder</button></div>
-      <p class="muted">That's all: once the file is in the folder, it's imported when you click <b>Open my heatmap</b> below${$('hourly').checked ? ' (or by itself within the hour)' : ''}.</p></div>`).join('');
+  $('doneTitle').textContent = folders.length ? 'Add your files' : 'Saved';
+  $('exports').innerHTML = folders.map(([k, a]) => {
+    const [text, accept, dir] = DROP[k] || ['Drop the file here', '', false];
+    return `<div class="src" data-src="${k}"><b>${esc(a.name)}</b><p class="how">${esc(a.steps.replace(/ and drop (it|them) in the folder that opens\.?/, '.'))}</p>
+      ${a.url ? `<div class="row"><button data-page="${k}">Open the export page ↗</button></div>` : ''}
+      <label class="drop">${text}, or <u>choose ${dir ? 'the folder' : 'a file'}</u>
+        <input type="file" ${accept ? `accept="${accept}"` : ''} ${dir ? 'webkitdirectory' : ''} ${k === 'files' ? 'multiple' : ''}></label>
+      <div class="state muted"></div>
+      <div class="row"><button class="link" data-folder="${k}">Open the folder instead</button></div></div>`;
+  }).join('');
   document.querySelectorAll('[data-folder]').forEach(b => b.onclick = () => api('/api/open', { source: b.dataset.folder }));
   document.querySelectorAll('[data-page]').forEach(b => b.onclick = () => api('/api/open', { source: b.dataset.page, page: true }));
+  document.querySelectorAll('.src').forEach(dropZone);
+  folders.forEach(([k]) => check(k, true));
   api('/api/build').then(poll);
+}
+
+// Adding files: drop them (or pick them) and they're copied into the app's folder on this computer
+function dropZone(box) {
+  const src = box.dataset.src, zone = box.querySelector('.drop'), input = zone.querySelector('input');
+  input.onchange = () => send(src, [...input.files].map(f => [f, f.webkitRelativePath || f.name]));
+  zone.ondragover = e => { e.preventDefault(); zone.classList.add('over'); };
+  zone.ondragleave = () => zone.classList.remove('over');
+  zone.ondrop = async e => {
+    e.preventDefault(); zone.classList.remove('over');
+    const entries = [...e.dataTransfer.items].map(i => i.webkitGetAsEntry && i.webkitGetAsEntry()).filter(Boolean);
+    send(src, entries.length ? await walk(entries) : [...e.dataTransfer.files].map(f => [f, f.name]));
+  };
+}
+async function walk(entries, path = '') {   // a dropped folder: every file in it, with its place in the folder
+  const out = [];
+  for (const en of entries) {
+    if (en.isFile) out.push([await new Promise((ok, no) => en.file(ok, no)), path + en.name]);
+    else {
+      const r = en.createReader(); let batch, all = [];
+      do { batch = await new Promise((ok, no) => r.readEntries(ok, no)); all = all.concat(batch); } while (batch.length);
+      out.push(...await walk(all, path + en.name + '/'));
+    }
+  }
+  return out;
+}
+const READS = /\.(zip|gpx|tcx|fit|gz|xml|csv|json)$/i;
+async function send(src, files) {
+  const box = document.querySelector(`.src[data-src="${src}"]`), st = box.querySelector('.state');
+  files = files.filter(([, name]) => READS.test(name));
+  if (!files.length) { st.className = 'state bad'; st.textContent = 'That isn\'t a file this app reads (zip, gpx, tcx or fit).'; return; }
+  const total = files.reduce((s, [f]) => s + f.size, 0); let sent = 0;
+  box.querySelector('.prog') || st.insertAdjacentHTML('beforebegin', '<div class="prog"><i></i></div>');
+  const bar = box.querySelector('.prog i');
+  for (const [f, name] of files) {
+    st.className = 'state muted'; st.textContent = `Copying ${name}…`;
+    const r = await new Promise(done => {
+      const x = new XMLHttpRequest();
+      x.open('POST', '/api/upload');
+      x.setRequestHeader('X-Key', KEY); x.setRequestHeader('X-Source', src); x.setRequestHeader('X-Name', encodeURIComponent(name));
+      x.upload.onprogress = e => { bar.style.width = ((sent + e.loaded) / total * 100).toFixed(1) + '%'; };
+      x.onload = () => { try { done(JSON.parse(x.responseText)); } catch { done({ error: 'unexpected answer' }); } };
+      x.onerror = () => done({ error: 'the setup window was closed' });
+      x.send(f);
+    });
+    if (r.error) { st.className = 'state bad'; st.textContent = `Couldn't copy ${name}: ${r.error}.`; return; }
+    sent += f.size;
+  }
+  bar.style.width = '100%';
+  if (await check(src)) rebuild();
+}
+async function check(src, quiet) {   // look at what's in the folder now and say so in plain words
+  const st = document.querySelector(`.src[data-src="${src}"] .state`);
+  const r = await api('/api/check', { source: src }).catch(() => ({ ok: false, message: '' }));
+  if (quiet && !r.ok) return false;       // nothing added yet: leave the box empty
+  st.className = 'state ' + (r.ok ? 'ok' : 'bad'); st.textContent = r.message;
+  return r.ok;
+}
+async function rebuild() {
+  $('finish').disabled = true;
+  $('buildBox').innerHTML = '<div class="bar"><i></i></div><p class="muted">Adding it to your map...</p>';
+  await api('/api/build'); poll();
 }
 async function poll() {
   const s = await fetch('/api/status').then(r => r.json()).catch(() => null);
   if (!s) return;
   if (s.building || (!s.done && !s.error)) return setTimeout(poll, 1500);
   $('buildBox').innerHTML = s.error ? `<p class="err">Something went wrong while building: ${esc(s.error)}. Your choices are saved; try <code>python heatmap.py update</code>.</p>`
-    : `<p class="ok">Your heatmap is ready.</p>` + s.log.map(l => `<p class="muted">${esc(l)}</p>`).join('');
+    : `<p class="ok">Your map is up to date.</p>` + s.log.map(l => `<p class="muted">${esc(l)}</p>`).join('');
   $('finish').disabled = false;
 }
 async function waitBuild() {   // resolves when the background update is finished
@@ -400,8 +483,8 @@ $('finish').onclick = async () => {
   finish();
 };
 const finish = () => api('/api/finish').then(() => {
-  document.querySelector('main').innerHTML = '<h1>Done</h1><p class="sub">Your heatmap opened in a new tab. You can close this page.</p>' +
-    '<p class="muted">Change your choices any time: <code>python heatmap.py setup</code></p>';
+  document.querySelector('main').innerHTML = '<h1>Your heatmap opened in a new tab</h1><p class="intro">You can close this page.' +
+    ' To change your choices later, run the setup again.</p>';
 });
 $('back').onclick = () => { location.href = '/'; };
 load();

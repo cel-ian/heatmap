@@ -52,13 +52,15 @@ Details: [PRIVACY.md](PRIVACY.md). The code is short and open: you can check all
    | App | What you do once |
    |---|---|
    | Strava | Create your own API app (Strava requires a Strava subscription for this since June 2026): the page walks you through it, with a copy button for each value and a check of your keys. Then click Authorize. After that it syncs every hour by itself. |
-   | Strava export | No subscription? Request your archive on strava.com (the setup opens the page) and drop the zip in the folder that opens. A one-off copy: drop a newer export to add newer activities. |
-   | Garmin Connect | Request your data export on garmin.com (the setup opens the page), then drop the zip Garmin emails you in the folder that opens. |
-   | Apple Health | On the iPhone: Health > your picture > Export All Health Data. Drop export.zip in the folder that opens. |
-   | Samsung Health | Settings > Download personal data. Drop the folder in the folder that opens. |
-   | GPX / TCX / FIT files | Drop them in the folder that opens. |
+   | Strava export | No subscription? Request your archive on strava.com (the setup opens the page) and drop the zip on the setup page. A one-off copy: drop a newer export to add newer activities. |
+   | Garmin Connect | Request your data export on garmin.com (the setup opens the page), then drop the zip Garmin emails you on the setup page. |
+   | Apple Health | On the iPhone: Health > your picture > Export All Health Data. Drop export.zip on the setup page. |
+   | Samsung Health | Settings > Download personal data. Drop the folder on the setup page. |
+   | GPX / TCX / FIT files | Drop them on the setup page. |
 
-   Dropped files are imported automatically at the next update. Activities already on Strava are not counted twice.
+   The page copies each file into the app's folder on this computer (`add-strava-export/`, `add-garmin/`...), says
+   whether it's the right file, and adds it to the map. You can also put files in those folders yourself.
+   Files are imported automatically at the next update. Activities already on Strava are not counted twice.
    For Garmin `.fit` files, also run `pip install fitdecode` once.
 
 The setup can update your heatmap every hour in the background (Task Scheduler on Windows,
