@@ -4,7 +4,7 @@
 
 ## What the app does with your data
 - It reads your activities from the apps you choose:
-  - **Strava**: through your *own* free Strava API app, with **read-only** access (unless you turn on
+  - **Strava**: through your *own* Strava API app, with **read-only** access (unless you turn on
     the optional "mark races" feature). Your keys are saved only in the `.env` file on your computer.
   - **Garmin, Apple Health, Samsung Health, GPX/TCX/FIT files**: from the export files you drop in the
     `add-...` folders. They are read on your computer and never uploaded.

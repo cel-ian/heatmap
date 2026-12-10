@@ -1,8 +1,9 @@
 """Strava connection: setup (OAuth), hourly sync, scheduling, disconnect.
 
 Use it through heatmap.py:  python heatmap.py setup  /  update  /  disconnect
-Uses Strava's free official API (works without premium). Each user creates their own
-free Strava API app: your keys and data never go to anyone else.
+Uses Strava's official API. Each user creates their own Strava API app: your keys and data never
+go to anyone else. Since June 2026 Strava requires a Strava subscription to create or use an API app;
+without one, import a Strava export instead (import_strava_export.py).
 
 Secrets live in .env next to this file (local only). Log: sync.log.
 Strava limits: 100 reads per 15 min, 1000 per day. The first run upgrades all past
@@ -67,6 +68,11 @@ def post(url, data):
 class RateLimited(Exception): pass
 
 
+NO_ACCESS = ("Strava refused access. Since June 2026, Strava's API needs a Strava subscription on the account that "
+             "created the key. Everything already downloaded stays on your map. Without a subscription, add new "
+             "activities with a Strava export instead (python heatmap.py setup > Strava export).")
+
+
 def get(path, token, **params):
     url = f"{API}{path}?{urllib.parse.urlencode(params)}" if params else f"{API}{path}"
     req = urllib.request.Request(url, headers={"Authorization": f"Bearer {token}"})
@@ -75,6 +81,7 @@ def get(path, token, **params):
     except urllib.error.HTTPError as e:
         if e.code == 429: raise RateLimited()
         if e.code == 404: return None
+        if e.code in (401, 402, 403): raise RuntimeError(NO_ACCESS) from None
         raise
 
 
@@ -179,7 +186,7 @@ def connect(env, code, scope, include_private):
 
 def setup(include_private=True):
     """Connect to Strava from the terminal (the welcome page does the same in the browser)."""
-    print("Strava, step 1 of 2: create your own free Strava API app (1 minute).")
+    print("Strava, step 1 of 2: create your own Strava API app (1 minute; needs a Strava subscription).")
     print(f"  Your browser opens {API_SETTINGS}. Fill in:\n    {API_STEPS}")
     print("  This app is yours alone: no one else, not even the author of this project, gets your keys or data.\n")
     webbrowser.open(API_SETTINGS)
@@ -231,7 +238,7 @@ def schedule():
 $a = New-ScheduledTaskAction -Execute '{pyw}' -Argument '"{script}" update' -WorkingDirectory '{HERE}'
 $t = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(5) -RepetitionInterval (New-TimeSpan -Hours 1)
 $s = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Minutes 30)
-Register-ScheduledTask -TaskName '{TASK}' -Action $a -Trigger $t -Settings $s -Description 'Updates the local heatmap from Strava (free API)' -Force | Out-Null
+Register-ScheduledTask -TaskName '{TASK}' -Action $a -Trigger $t -Settings $s -Description 'Updates the local heatmap from Strava' -Force | Out-Null
 """
         r = subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True, text=True)
         if r.returncode: raise RuntimeError("Could not create the scheduled task: " + r.stderr.strip()[:300])
@@ -286,7 +293,8 @@ def access_token(env):
                                                           "refresh_token": env["REFRESH_TOKEN"], "grant_type": "refresh_token"})
     except urllib.error.HTTPError as e:
         if e.code in (400, 401):
-            raise RuntimeError("Strava refused the saved login (access revoked?). Run the setup again: python heatmap.py setup.")
+            raise RuntimeError("Strava refused the saved login: access revoked in Strava's settings, or no Strava "
+                               "subscription any more (needed since June 2026). " + NO_ACCESS.split(". ", 2)[2])
         raise
     if tok.get("refresh_token") and tok["refresh_token"] != env["REFRESH_TOKEN"]:
         env["REFRESH_TOKEN"] = tok["refresh_token"]; write_env(env)
@@ -329,6 +337,8 @@ def sync():
             acts += batch or []
             if not batch or len(batch) < 200: break
             page += 1
+        if not acts and store["tracks"]:   # never wipe the map because Strava answered with nothing
+            log("Strava returned no activities: nothing changed."); return False
         # only the sports picked in the setup (and activities without GPS only if wanted): the rest is never stored
         cfg = build_heatmap.load_config(HERE)
         acts = [a for a in acts if build_heatmap.wanted(a.get("sport_type") or a.get("type"),

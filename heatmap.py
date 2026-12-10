@@ -24,6 +24,11 @@ STATE = os.path.join(HERE, ".import-state.json")   # which export files were alr
 # the next update (hourly, or `python heatmap.py update`) imports it by itself.
 SOURCES = {
     "strava": {"name": "Strava", "how": "automatic: connects once, then syncs every hour"},
+    "strava_export": {"name": "Strava export (no subscription needed)", "folder": "add-strava-export",
+                      "module": "import_strava_export", "url": "https://www.strava.com/athlete/delete_your_account",
+                      "steps": "On Strava's page, click 'Request Your Archive' (under Download Request). Strava emails you a link "
+                               "(can take a few hours). Download the zip and drop it in the folder that opens. It's a copy: "
+                               "for newer activities, drop a newer export later."},
     "garmin": {"name": "Garmin Connect", "folder": "add-garmin", "module": "import_garmin",
                "url": "https://www.garmin.com/account/datamanagement/exportdata/",
                "steps": "Click 'Request Data Export'. Garmin emails you a link (can take a few days). "
@@ -41,7 +46,7 @@ SOURCES = {
 PRIVACY = """\
   Your data stays on this computer.
   - No account, no server, no tracking. The map is one file: heatmap.html.
-  - Strava sends your activities directly to this computer, through your own free
+  - Strava sends your activities directly to this computer, through your own
     Strava API app. Read-only by default. You can revoke it any time.
   - Exports from other apps are read from the folders on this computer, nowhere else.
   - The code is open source: anyone can check exactly what it does.

@@ -58,7 +58,11 @@ Goal: a public, open-source app inspired by the author's private heatmap
 - New API address `https://api-v3.strava.com` from 2027-01-04; the old one keeps working, no end date. Not live yet
   (does not resolve on 2026-12-10), path unclear: switch after it is live and documented.
 - `/oauth/deauthorize` retires 2027-06-01; `/oauth/revoke` needs client_id + client_secret + token (fixed in disconnect).
-- Decision pending (author): what to offer people without a subscription.
+- Decided 2026-12-10: keep each user's own API app (needs a subscription) and add a one-off **Strava export**
+  import for people without one (import_strava_export.py; English and French activities.csv; files linked through
+  the Filename column). Sync never wipes the map if Strava answers with nothing; refused access says why.
+- Not verified: a real Strava export (tested on a made-up one shaped like it), other CSV languages than EN/FR,
+  what Strava really answers once a subscription ends (we handle 401/402/403 and an empty list).
 
 ## Before publishing: guided setup for non-technical friends (decided 2026-12-09)
 The app must guide people itself, interactively, free, simple and professional-looking; not a document.

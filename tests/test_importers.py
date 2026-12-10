@@ -12,6 +12,7 @@ from datetime import datetime
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 import build_heatmap as b, importers_common as c, import_apple_health as apple, import_garmin as garmin  # noqa: E402
+import gzip, import_strava_export as sx, strava_sync  # noqa: E402
 
 
 def gpx(lat, lng, t0="2025-05-01T05", n=20, kind="running"):
@@ -41,7 +42,8 @@ class Sandbox(unittest.TestCase):
         self.dir = tempfile.mkdtemp()
         self.patches = [mock.patch.object(c, "HERE", self.dir),
                         mock.patch.object(apple, "FOLDER", os.path.join(self.dir, "add-apple")),
-                        mock.patch.object(garmin, "FOLDER", os.path.join(self.dir, "add-garmin"))]
+                        mock.patch.object(garmin, "FOLDER", os.path.join(self.dir, "add-garmin")),
+                        mock.patch.object(sx, "HERE", self.dir), mock.patch.object(sx, "FOLDER", os.path.join(self.dir, "add-strava-export"))]
         for p in self.patches: p.start()
 
     def tearDown(self):
@@ -126,6 +128,104 @@ class Garmin(Sandbox):
         if os.path.exists(zwift):   # virtual ride: no map track, and the real date (Zwift leaves local time empty)
             r = garmin.read_fit(open(zwift, "rb").read())
             self.assertEqual((r["pts"], r["start"].strftime("%Y-%m-%d")), ([], "2021-02-18"))
+
+
+class StravaExport(Sandbox):
+    """Strava's 'Request Your Archive' zip: activities.csv + activities/ files named after the upload, not the activity."""
+    EN = ("Activity ID,Activity Date,Activity Name,Activity Type,Activity Description,Elapsed Time,Distance,Max Heart Rate,"
+          "Relative Effort,Commute,Activity Private Note,Activity Gear,Filename,Athlete Weight,Bike Weight,Elapsed Time,"
+          "Moving Time,Distance,Max Speed,Average Speed,Elevation Gain,Elevation Loss,Average Heart Rate")
+    FR = ("ID de l'activité,Date de l'activité,Nom de l'activité,Type d'activité,Description de l'activité,Durée,Distance,"
+          "FC max,Effort relatif,Trajet,Note privée,Matériel,Nom du fichier")
+
+    def make(self, header, rows, extra=()):
+        os.makedirs(sx.FOLDER)
+        with zipfile.ZipFile(os.path.join(sx.FOLDER, "export_123.zip"), "w") as z:
+            z.writestr("activities.csv", "\ufeff" + header + "\n" + "\n".join(rows) + "\n")
+            z.writestr("activities/5550001.gpx", gpx(51.5, -0.12, "2025-05-01T05"))
+            z.writestr("activities/5550002.gpx.gz", gzip.compress(gpx(48.85, 2.35, "2025-05-03T09", kind="cycling").encode()))
+            z.writestr("media/photo.jpg", b"\xff\xd8 not read")
+            z.writestr("__MACOSX/activities/._5550001.gpx", b"junk")
+            for n, d in extra: z.writestr(n, d)
+        json.dump({"sports": ["Run", "Ride", "Hike", "Swim", "Ski"]}, open(os.path.join(self.dir, "config.json"), "w"))
+
+    def run_import(self):
+        utc_tz = lambda t, utc=False: datetime.fromisoformat(t.replace("Z", "")[:19])   # as if this computer were on UTC
+        with mock.patch.object(b, "local_time", utc_tz):
+            sx.main()
+        return self.result("import-strava-export.json")
+
+    def test_english_export(self):
+        self.make(self.EN, [
+            '111,"May 1, 2025, 5:00:00 AM",Morning Run,Run,,1140,3.1,,,false,,,activities/5550001.gpx,,,1140.0,1100.0,3100.5,,,25.0,,150.0',
+            '112,"May 3, 2025, 9:00:00 AM","Paris, by bike",Ride,,1200,2.1,,,false,,,activities/5550002.gpx.gz,,,1200.0,1150.0,2100.0,,,10.0,,',
+            '113,"May 4, 2025, 6:00:00 PM",Treadmill,Run,,1800,5.0,,,false,,,,,,1800.0,1800.0,5000.0,,,0,,140',
+            '114,"May 5, 2025, 6:00:00 PM",Zwift,Virtual Ride,,3600,30,,,false,,,activities/5550001.gpx,,,3600.0,3600.0,30000.0,,,0,,',
+            '115,"May 6, 2025, 6:00:00 PM",Already synced,Run,,600,2,,,false,,,,,,600,600,2000,,,0,,',
+            '116,"May 7, 2025, 7:00:00 PM",Yoga,Yoga,,1800,0,,,false,,,,,,1800,1800,0,,,0,,'])
+        json.dump({"meta": {"115": {"start": "2025-05-06T18:00", "elapsed": 600}}}, open(os.path.join(self.dir, "tracks-synced.json"), "w"))
+        out = self.run_import()
+        m = out["meta"]
+        self.assertEqual(sorted(m), ["111", "112", "113", "114"])       # synced one left to the sync, yoga not ticked
+        self.assertEqual(sorted(out["tracks"]), ["111", "112"])          # files found through the Filename column
+        self.assertEqual((m["111"]["km"], m["111"]["elapsed"], m["111"]["hr"], m["111"]["start"]), (3.1, 1140, 150.0, "2025-05-01T05:00:00"))   # from the GPX
+        self.assertEqual((m["112"]["name"], m["112"]["sport"]), ("Paris, by bike", "Ride"))
+        self.assertEqual((m["113"]["gps"], m["113"]["km"], m["113"]["start"]), (False, 5.0, local(2025, 5, 4, 18)))   # no file: CSV time
+        self.assertEqual((m["114"]["sport"], m["114"]["gps"]), ("VirtualRide", False))   # game-world coordinates: no line
+
+    def test_french_export(self):
+        self.make(self.FR, ['211,"1 mai 2025, 05:00:00",Sortie matinale,Course à pied,,1140,"3,1",,,false,,,activities/5550001.gpx',
+                            '212,"8 juin 2025 à 07:14:22",Sortie vélo,Vélo,,3600,"20,5",,,false,,,'])
+        m = self.run_import()["meta"]
+        self.assertEqual((m["211"]["sport"], m["211"]["km"], m["211"]["gps"]), ("Run", 3.1, True))
+        self.assertEqual((m["212"]["sport"], m["212"]["km"], m["212"]["start"]), ("Ride", 20.5, local(2025, 6, 8, 7, 14, 22)))
+
+    def test_dates(self):
+        for s in ("Jun 8, 2019, 7:14:22 AM", "8 juin 2019, 07:14:22", "8 juin 2019 à 07:14:22", "2019-06-08 07:14:22"):
+            self.assertEqual(sx.parse_date(s).strftime("%Y-%m-%dT%H:%M:%S"), local(2019, 6, 8, 7, 14, 22), s)
+        self.assertIsNone(sx.parse_date("not a date"))
+
+    def test_not_an_export(self):
+        os.makedirs(sx.FOLDER)
+        open(os.path.join(sx.FOLDER, "notes.txt"), "w").write("hello")
+        with self.assertRaises(SystemExit): sx.main()
+
+
+def local(*a):
+    """A UTC time (as in activities.csv) on this computer's clock, the way the importer shows it."""
+    from datetime import timezone
+    return datetime(*a, tzinfo=timezone.utc).astimezone().replace(tzinfo=None).strftime("%Y-%m-%dT%H:%M:%S")
+
+
+class SyncSafety(Sandbox):
+    """When Strava stops answering (no subscription any more), the map keeps what it has."""
+    def setUp(self):
+        super().setUp()
+        self.p = [mock.patch.object(strava_sync, "STORE", os.path.join(self.dir, "tracks-synced.json")),
+                  mock.patch.object(strava_sync, "ENV", os.path.join(self.dir, ".env")),
+                  mock.patch.object(strava_sync, "LOG", os.path.join(self.dir, "sync.log")),
+                  mock.patch.object(strava_sync, "access_token", return_value="tok")]
+        for p in self.p: p.start()
+        strava_sync.write_env({"CLIENT_ID": "1", "CLIENT_SECRET": "x", "REFRESH_TOKEN": "r"})
+        self.store = {"tracks": {"9": {"id": "9"}}, "no_gps": [], "all_ids": ["9"]}
+        json.dump(self.store, open(strava_sync.STORE, "w"))
+
+    def tearDown(self):
+        for p in self.p: p.stop()
+        super().tearDown()
+
+    def test_empty_answer_keeps_the_map(self):
+        with mock.patch.object(strava_sync, "get", return_value=[]):
+            strava_sync.sync()
+        self.assertEqual(json.load(open(strava_sync.STORE)), self.store)
+
+    def test_refused_access_says_why(self):
+        import urllib.error
+        err = urllib.error.HTTPError("u", 403, "Forbidden", {}, io.BytesIO(b"{}"))
+        with mock.patch("urllib.request.urlopen", side_effect=err), self.assertRaises(RuntimeError) as e:
+            strava_sync.get("/athlete/activities", "tok")
+        self.assertIn("subscription", str(e.exception))
+        self.assertIn("Strava export", str(e.exception))
 
 
 class Choices(Sandbox):

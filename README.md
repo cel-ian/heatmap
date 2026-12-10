@@ -25,7 +25,7 @@ on real streets, with races, weekend rides and a few trips abroad.
 ## Your data stays yours
 
 - Everything happens on your computer. The map is one file, `heatmap.html`.
-- Strava sends your activities **directly to your computer**, through your own free Strava API app,
+- Strava sends your activities **directly to your computer**, through your own Strava API app,
   with **read-only** access that you can revoke any time.
 - Only the sports you pick are downloaded. Activities you set to "Only You" on Strava are included
   by default (they are yours too, and stay on your computer); untick it in the setup if you prefer.
@@ -51,7 +51,8 @@ Details: [PRIVACY.md](PRIVACY.md). The code is short and open: you can check all
 
    | App | What you do once |
    |---|---|
-   | Strava | Create your own free API app: the page walks you through it, with a copy button for each value and a check of your keys. Then click Authorize. After that it syncs every hour by itself. |
+   | Strava | Create your own API app (Strava requires a Strava subscription for this since June 2026): the page walks you through it, with a copy button for each value and a check of your keys. Then click Authorize. After that it syncs every hour by itself. |
+   | Strava export | No subscription? Request your archive on strava.com (the setup opens the page) and drop the zip in the folder that opens. A one-off copy: drop a newer export to add newer activities. |
    | Garmin Connect | Request your data export on garmin.com (the setup opens the page), then drop the zip Garmin emails you in the folder that opens. |
    | Apple Health | On the iPhone: Health > your picture > Export All Health Data. Drop export.zip in the folder that opens. |
    | Samsung Health | Settings > Download personal data. Drop the folder in the folder that opens. |

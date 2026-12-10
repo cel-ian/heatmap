@@ -69,6 +69,7 @@
   .hint { font-size: 12px; margin: -6px 0 10px; min-height: 16px; color: #888; }
   .hint.good { color: #7bd88f; } .hint.bad { color: #ff8a65; }
   input.bad { border-color: #ff8a65; }
+  .alt { margin-top: 16px; padding: 12px 14px; border: 1px dashed #3a3a3a; border-radius: 10px; color: #bbb; font-size: 14px; }
 </style>
 </head>
 <body>
@@ -80,7 +81,7 @@
     <h2>🔒 Your data stays on this computer</h2>
     <ul>
       <li>No account, no server, no tracking. This page itself runs on your computer only.</li>
-      <li>Strava sends your activities straight here, through your own free Strava key. Nobody else gets it, not even the people who made this app.</li>
+      <li>Strava sends your activities straight here, through your own Strava key. Nobody else gets it, not even the people who made this app.</li>
       <li>Exports from other apps are read from folders on this computer.</li>
       <li>You can change these choices any time, or remove everything with <code>python heatmap.py disconnect</code>.</li>
     </ul>
@@ -119,11 +120,15 @@
 
       <!-- 0: why -->
       <div class="wz" data-i="0">
-        <h3>Create your own free Strava key</h3>
+        <h3>Create your own Strava key</h3>
         <p class="how">Strava asks each person who uses an app like this one to create a personal key. It takes about 2 minutes,
           and it means your activities go from Strava to this computer only: nobody else gets them, not even the people who made this app.</p>
-        <div class="row"><button class="next" data-go="1">Start</button>
+        <p class="how"><b>Strava requires a Strava subscription</b> for this (since June 2026). Then new activities appear by themselves, every hour.</p>
+        <div class="row"><button class="next" data-go="1">I have a subscription: start</button>
           <button class="link" data-go="2" id="haveApp">I already have a Strava API app</button></div>
+        <div class="alt"><b>No subscription?</b> Use a Strava export instead: free, a copy of all your activities,
+          but new ones only appear when you drop a newer export.
+          <div class="row"><button id="useExport">Use a Strava export instead</button></div></div>
       </div>
 
       <!-- 1: create the app -->
@@ -313,7 +318,7 @@ async function load() {
   if (!S.first_time) $('title').textContent = 'Heatmap settings';
   $('apps').innerHTML = Object.entries(S.apps).map(([k, a]) =>
     `<label class="opt"><input type="checkbox" name="app" value="${k}" ${S.sources.includes(k) || (S.first_time && k === 'strava') ? 'checked' : ''}>
-     <span>${esc(a.name)}<small>${k === 'strava' ? 'Automatic: connect once' : 'One export, imported by itself'}</small></span></label>`).join('');
+     <span>${esc(a.name)}<small>${k === 'strava' ? 'Automatic, every hour (needs a Strava subscription)' : k === 'strava_export' ? 'A one-off copy of all your activities' : 'One export, imported by itself'}</small></span></label>`).join('');
   $('sports').innerHTML = Object.entries(S.sport_names).map(([k, n]) =>
     `<label class="opt"><input type="checkbox" name="sport" value="${k}" ${S.sports.includes(k) ? 'checked' : ''}><span>${esc(n)}</span></label>`).join('');
   document.querySelector(`input[name=nogps][value="${S.no_gps ? 1 : 0}"]`).checked = true;
@@ -332,6 +337,11 @@ async function load() {
   if (params.get('step') === 'done') done();
 }
 
+$('useExport').onclick = () => {   // swap the Strava API for the one-off export
+  document.querySelector('input[name=app][value=strava]').checked = false;
+  document.querySelector('input[name=app][value=strava_export]').checked = true;
+  refresh(); $('s-apps').scrollIntoView({ behavior: 'smooth' });
+};
 $('openApi').onclick = () => api('/api/open', { source: 'strava_api' });
 $('reconnect').onclick = () => { window.reconnect = true; S.strava_connected = false; wizard(S.client_id && S.has_secret ? 2 : 0); };
 $('save').onclick = async () => {
