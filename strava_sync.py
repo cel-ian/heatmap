@@ -17,8 +17,16 @@ import json, os, re, sys, time, urllib.error, urllib.parse, urllib.request, webb
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, HERE)
+FROZEN = bool(getattr(sys, "frozen", False))
+BUNDLE_DIR = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
+if FROZEN and sys.platform == "darwin":
+    HERE = os.path.join(os.path.expanduser("~/Library/Application Support"), "heatmap")
+elif FROZEN and sys.platform == "win32":
+    HERE = os.path.join(os.environ.get("LOCALAPPDATA", os.path.expanduser("~")), "heatmap")
+else:
+    HERE = os.path.dirname(os.path.abspath(__file__))
+os.makedirs(HERE, exist_ok=True)
+sys.path.insert(0, BUNDLE_DIR)
 import build_heatmap  # noqa: E402
 
 ENV = os.path.join(HERE, ".env")
@@ -228,14 +236,17 @@ def setup(include_private=True):
 def schedule():
     """Run this script every hour in the background (no window), on Windows, macOS or Linux."""
     import platform, subprocess
-    script = os.path.join(HERE, "heatmap.py")   # the hourly job runs: heatmap.py update
+    executable = sys.executable
+    args = ["update"] if FROZEN else [os.path.join(BUNDLE_DIR, "heatmap.py"), "update"]
     system = platform.system()
     if system == "Windows":
         # runs on battery too, catches up after sleep
-        pyw = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")
-        if not os.path.exists(pyw): pyw = sys.executable
+        pyw = executable
+        if not FROZEN:
+            pyw = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")
+            if not os.path.exists(pyw): pyw = sys.executable
         ps = f"""
-$a = New-ScheduledTaskAction -Execute '{pyw}' -Argument '"{script}" update' -WorkingDirectory '{HERE}'
+$a = New-ScheduledTaskAction -Execute '{pyw}' -Argument '{' '.join('"' + a + '"' for a in args)}' -WorkingDirectory '{HERE}'
 $t = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(5) -RepetitionInterval (New-TimeSpan -Hours 1)
 $s = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Minutes 30)
 Register-ScheduledTask -TaskName '{TASK}' -Action $a -Trigger $t -Settings $s -Description 'Updates the local heatmap from Strava' -Force | Out-Null
@@ -250,7 +261,7 @@ Register-ScheduledTask -TaskName '{TASK}' -Action $a -Trigger $t -Settings $s -D
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
   <key>Label</key><string>{LAUNCHD}</string>
-  <key>ProgramArguments</key><array><string>{sys.executable}</string><string>{script}</string><string>update</string></array>
+  <key>ProgramArguments</key><array><string>{executable}</string>{''.join(f'<string>{a}</string>' for a in args)}</array>
   <key>WorkingDirectory</key><string>{HERE}</string>
   <key>StartInterval</key><integer>3600</integer>
   <key>RunAtLoad</key><true/>
@@ -260,7 +271,11 @@ Register-ScheduledTask -TaskName '{TASK}' -Action $a -Trigger $t -Settings $s -D
         r = subprocess.run(["launchctl", "load", plist], capture_output=True, text=True)
         if r.returncode: raise RuntimeError("Could not load the launchd job: " + r.stderr.strip()[:300])
     else:
-        line = f'0 * * * * cd "{HERE}" && "{sys.executable}" "{script}" update  # {TASK}'
+        if FROZEN:
+            command = f'"{executable}" update'
+        else:
+            command = f'"{executable}" "{args[0]}" update'
+        line = f'0 * * * * cd "{HERE}" && {command}  # {TASK}'
         cur = subprocess.run(["crontab", "-l"], capture_output=True, text=True)
         lines = [l for l in (cur.stdout if cur.returncode == 0 else "").splitlines() if TASK not in l]
         r = subprocess.run(["crontab", "-"], input="\n".join(lines + [line]) + "\n", capture_output=True, text=True)

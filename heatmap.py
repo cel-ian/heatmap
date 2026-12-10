@@ -13,8 +13,19 @@ own activities, if you connect it) and to the map server (for the map background
 """
 import glob, json, os, platform, shutil, subprocess, sys, webbrowser
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, HERE)
+FROZEN = bool(getattr(sys, "frozen", False))
+BUNDLE_DIR = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
+if FROZEN:
+    if platform.system() == "Darwin":
+        HERE = os.path.join(os.path.expanduser("~/Library/Application Support"), "heatmap")
+    elif platform.system() == "Windows":
+        HERE = os.path.join(os.environ.get("LOCALAPPDATA", os.path.expanduser("~")), "heatmap")
+    else:
+        HERE = os.path.join(os.path.expanduser("~/.local/share"), "heatmap")
+    os.makedirs(HERE, exist_ok=True)
+else:
+    HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, BUNDLE_DIR)
 import build_heatmap  # noqa: E402
 
 CONFIG = os.path.join(HERE, "config.json")
@@ -251,13 +262,31 @@ def disconnect():
 
 
 def main(argv):
+    if "--selftest" in argv:
+        import fitdecode
+        required = ("welcome.html", "template.html", "demo_routes.json", "lib/leaflet.js", "lib/leaflet.css", "lib/compatible-with-strava.svg")
+        missing = [p for p in required if not os.path.isfile(os.path.join(BUNDLE_DIR, p))]
+        if missing: raise RuntimeError("Missing bundled files: " + ", ".join(missing))
+        if FROZEN:
+            expected = (os.path.join(os.path.expanduser("~/Library/Application Support"), "heatmap")
+                        if platform.system() == "Darwin" else
+                        os.path.join(os.environ.get("LOCALAPPDATA", os.path.expanduser("~")), "heatmap"))
+            if os.path.normcase(os.path.abspath(HERE)) != os.path.normcase(os.path.abspath(expected)):
+                raise RuntimeError("App data folder is not in the expected user location")
+        print("Heatmap self-test passed")
+        return
+    if FROZEN and not argv:
+        setup()  # Double-clicking the app always opens the setup page.
+        return
     cmd = argv[0] if argv else ("open" if os.path.exists(CONFIG) else "setup")
     if cmd == "setup": setup_terminal() if "--terminal" in argv else setup()
     elif cmd == "update":
         update()
         if "--open" in argv: open_heatmap()
     elif cmd == "open": open_heatmap()
-    elif cmd == "demo": subprocess.run([sys.executable, os.path.join(HERE, "build_heatmap.py"), "--demo", "--open"])
+    elif cmd == "demo":
+        if FROZEN: build_heatmap.demo()
+        else: subprocess.run([sys.executable, os.path.join(BUNDLE_DIR, "build_heatmap.py"), "--demo", "--open"])
     elif cmd == "disconnect": disconnect()
     elif cmd == "unschedule":
         import strava_sync; strava_sync.unschedule()

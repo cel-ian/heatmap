@@ -8,8 +8,15 @@ carry a random key that only the page opened by this program knows.
 import csv, glob, io, json, os, re, secrets, sys, threading, urllib.parse, webbrowser, zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, HERE)
+BUNDLE_DIR = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
+if getattr(sys, "frozen", False) and sys.platform == "darwin":
+    HERE = os.path.join(os.path.expanduser("~/Library/Application Support"), "heatmap")
+elif getattr(sys, "frozen", False) and sys.platform == "win32":
+    HERE = os.path.join(os.environ.get("LOCALAPPDATA", os.path.expanduser("~")), "heatmap")
+else:
+    HERE = os.path.dirname(os.path.abspath(__file__))
+os.makedirs(HERE, exist_ok=True)
+sys.path.insert(0, BUNDLE_DIR)
 import build_heatmap, heatmap, strava_sync  # noqa: E402
 
 PORT = strava_sync.PORT
@@ -164,10 +171,10 @@ class Handler(BaseHTTPRequestHandler):
         if not self.local(): return self.send(403, "Forbidden", "text/plain")
         url = urllib.parse.urlparse(self.path)
         if url.path == "/":
-            html = open(os.path.join(HERE, "welcome.html"), encoding="utf-8").read().replace("__KEY__", KEY)
+            html = open(os.path.join(BUNDLE_DIR, "welcome.html"), encoding="utf-8").read().replace("__KEY__", KEY)
             return self.send(200, html, "text/html")
         if url.path in ("/app-logo.svg",):
-            return self.send(200, open(os.path.join(HERE, url.path[1:]), "rb").read(), "image/svg+xml")
+            return self.send(200, open(os.path.join(BUNDLE_DIR, url.path[1:]), "rb").read(), "image/svg+xml")
         if url.path == "/strava":   # Strava sends the browser back here after 'Authorize'
             q = urllib.parse.parse_qs(url.query)
             try:

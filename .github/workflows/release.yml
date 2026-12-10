@@ -1,0 +1,81 @@
+name: Build desktop releases
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: ${{ matrix.artifact }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            artifact: Heatmap-mac-arm64
+            os: mac
+          - runner: macos-15-intel
+            artifact: Heatmap-mac-x64
+            os: mac
+          - runner: windows-latest
+            artifact: Heatmap-windows
+            os: windows
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install build tools
+        run: python -m pip install --upgrade pyinstaller fitdecode
+      - name: Build macOS app
+        if: matrix.os == 'mac'
+        run: >-
+          pyinstaller --noconfirm --clean --windowed --name Heatmap
+          --add-data "welcome.html:." --add-data "template.html:."
+          --add-data "app-logo.svg:." --add-data "demo_routes.json:." --add-data "lib:lib"
+          --collect-all fitdecode --hidden-import import_strava_export
+          --hidden-import import_garmin --hidden-import import_apple_health
+          --hidden-import import_samsung --hidden-import make_demo_data heatmap.py
+      - name: Self-test macOS app
+        if: matrix.os == 'mac'
+        run: dist/Heatmap.app/Contents/MacOS/Heatmap --selftest
+      - name: Package macOS app
+        if: matrix.os == 'mac'
+        run: ditto -c -k --sequesterRsrc --keepParent dist/Heatmap.app ${{ matrix.artifact }}.zip
+      - name: Build Windows app
+        if: matrix.os == 'windows'
+        run: >-
+          pyinstaller --noconfirm --clean --onefile --windowed --name Heatmap
+          --add-data "welcome.html;." --add-data "template.html;."
+          --add-data "app-logo.svg;." --add-data "demo_routes.json;." --add-data "lib;lib"
+          --collect-all fitdecode --hidden-import import_strava_export
+          --hidden-import import_garmin --hidden-import import_apple_health
+          --hidden-import import_samsung --hidden-import make_demo_data heatmap.py
+      - name: Self-test Windows app
+        if: matrix.os == 'windows'
+        run: .\dist\Heatmap.exe --selftest
+      - name: Package Windows app
+        if: matrix.os == 'windows'
+        run: Compress-Archive -Path dist\Heatmap.exe -DestinationPath ${{ matrix.artifact }}.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: ${{ matrix.artifact }}.zip
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: release-assets/*.zip
