@@ -17,7 +17,8 @@ No internet needed to build; the page needs internet only for the map background
 import glob, gzip, json, os, re, sys, xml.etree.ElementTree as ET
 from datetime import datetime
 
-HERE = os.path.dirname(os.path.abspath(__file__))
+import app_paths
+FROZEN, BUNDLE_DIR, HERE = app_paths.FROZEN, app_paths.BUNDLE_DIR, app_paths.DATA_DIR
 ADD = os.path.join(HERE, "add-tracks")
 OUT = os.path.join(HERE, "heatmap.html")
 
@@ -315,7 +316,7 @@ def main(data_dir=HERE, out=OUT):
     for k, sec in races.items():          # official race time on an exact distance counts as a best effort
         dist = {10.0: "10K", 5.0: "5K", 21.1: "Half-Marathon", 42.2: "Marathon"}.get(round((man.get("race_km") or {}).get(k) or 0, 1))
         if sec and dist: efforts.setdefault(k, []).append([dist, sec])
-    html = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "template.html"), encoding="utf-8").read()
+    html = open(os.path.join(BUNDLE_DIR, "template.html"), encoding="utf-8").read()
     html = html.replace("/*DATA*/[]", json.dumps(data, ensure_ascii=False))
     html = html.replace("/*PINS*/[]", json.dumps(pins, ensure_ascii=False))
     html = html.replace("/*ACTS*/[]", json.dumps(acts, ensure_ascii=False))
@@ -323,12 +324,36 @@ def main(data_dir=HERE, out=OUT):
     html = html.replace("/*CONFIG*/{}", json.dumps(load_config(HERE), ensure_ascii=False))
     html = html.replace("__BUILT__", datetime.now().strftime("%Y-%m-%d %H:%M"))
     open(out, "w", encoding="utf-8").write(html)
+    if FROZEN:
+        copy_runtime_assets(out)
     print(f"Heatmap built: {len(data)} activities ({base} from exports, {n_sync} new from sync, "
           f"{added} new from files, {upgraded} replaced by files). Best efforts for {len(efforts)} runs. "
           f"{len(dupes)} duplicates ignored.")
     if skipped:
         print("Skipped:", *skipped[:20], sep="\n  ")
     print("Open:", out)
+
+
+def copy_runtime_assets(out):
+    """Place the map's relative static files beside its HTML output."""
+    import shutil
+    folder = os.path.dirname(os.path.abspath(out))
+    shutil.copytree(os.path.join(BUNDLE_DIR, "lib"), os.path.join(folder, "lib"), dirs_exist_ok=True)
+    shutil.copy(os.path.join(BUNDLE_DIR, "app-logo.svg"), folder)
+
+
+def demo(output_dir=None):
+    """Build the made-up demo using bundled resources."""
+    import make_demo_data
+    target = output_dir or os.path.join(HERE, "demo")
+    os.makedirs(target, exist_ok=True)
+    make_demo_data.OUT = target
+    out = os.path.join(target, "index.html")
+    main(make_demo_data.main(), out)
+    if not os.environ.get("HEATMAP_NO_OPEN"):
+        import webbrowser
+        webbrowser.open(out)
+    return out
 
 
 if __name__ == "__main__":

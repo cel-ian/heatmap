@@ -37,14 +37,10 @@ Details: [PRIVACY.md](PRIVACY.md). The code is short and open: you can check all
 
 ## Install
 
-1. Download this project (green **Code** button > **Download ZIP**) and unzip it.
-2. Double-click the setup file in that folder:
-   - Windows: `setup.bat`. If Windows says it protected your PC: **More info** > **Run anyway**.
-   - Mac: `setup.command`. The first time, macOS blocks it because it was downloaded: right-click it > **Open** > **Open**
-     (on recent macOS: System Settings > Privacy & Security > **Open Anyway**).
+1. Download the matching ZIP from [GitHub Releases](https://github.com/cel-ian/heatmap/releases) and unzip it.
+2. On Mac, drag `Heatmap.app` into Applications. Then open `Heatmap.exe` on Windows or `Heatmap.app` on Mac. **macOS blocks it the first time: System Settings > Privacy & Security > Open Anyway.**
 
-   The app needs Python (free). If it is missing, the setup says so and offers to install it, then carries on by itself.
-   Or, in a terminal with Python 3.10 or newer: `python heatmap.py setup`.
+   Python is included. The setup page opens in your browser and runs only on this computer. The Python ZIP version is still available from the green **Code** button > **Download ZIP**; on that version, run `python heatmap.py setup` with Python 3.10 or newer.
    A welcome page opens in your browser (it runs on your computer only). Pick the apps you use,
    the sports you do, and whether to include activities without GPS (treadmill, pool, gym).
    Only the sports you pick are downloaded. For each app, the page shows the 1 or 2 steps to do:
@@ -64,12 +60,14 @@ Details: [PRIVACY.md](PRIVACY.md). The code is short and open: you can check all
    A new export (Strava, Garmin, Apple, Samsung) replaces the one before: the old one moves to `previous/`,
    and the setup page has a button to switch back. A file that isn't the right export puts the old one back
    by itself. GPX/TCX/FIT files add up instead.
-   For Garmin `.fit` files, also run `pip install fitdecode` once.
+   Garmin `.fit` files work in the desktop app without installing anything.
 
 The setup can update your heatmap every hour in the background (Task Scheduler on Windows,
-launchd on macOS, cron on Linux).
+launchd on macOS, cron on Linux). Packaged apps schedule their own executable.
 
 ## Everyday use
+
+On the desktop app, double-click `Heatmap.app` / `Heatmap.exe` to open the setup page again. The app stores data in `~/Library/Application Support/heatmap` on Mac and `%LOCALAPPDATA%\heatmap` on Windows. For the Python ZIP version:
 
 ```
 python heatmap.py            # open your heatmap
@@ -111,7 +109,8 @@ the real hourly job on each system, and importing a real Garmin watch file.
 | File | What it does |
 |---|---|
 | `heatmap.py` | The command: setup, update, open, demo, disconnect |
-| `setup.bat`, `update.bat`, `setup.command`, `tools/find-python.bat` | Double-click setup for Windows and Mac; installs Python if missing |
+| `.github/workflows/release.yml` | Builds and attaches macOS (Apple Silicon and Intel) and Windows releases on version tags |
+| `setup.bat`, `update.bat`, `setup.command`, `tools/find-python.bat` | Optional setup scripts for the Python ZIP version |
 | `welcome.py`, `welcome.html` | The setup page in your browser (runs on your computer only) |
 | `strava_sync.py` | Strava connection, hourly sync, scheduling on Windows/macOS/Linux |
 | `build_heatmap.py` | Merges every source, removes duplicates, writes `heatmap.html` |
