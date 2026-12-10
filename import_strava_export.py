@@ -1,7 +1,7 @@
 """Import activities from a Strava data export (free, no subscription needed, does not update by itself).
 
-Get it on strava.com: Settings > My Account > Download or Delete Your Account > Get Started >
-Request Your Archive. Strava emails you a link. Put that zip (or the unzipped folder) in add-strava-export/,
+Get it on strava.com: Settings > My Account > Download your account > Get Started > Request Download
+(https://www.strava.com/athlete/download_my_account, once a week at most). Strava emails you a link. Put that zip (or the unzipped folder) in add-strava-export/,
 then run `python heatmap.py update` (or this script).
 Writes import-strava-export.json, which build_heatmap.py merges with the rest.
 
@@ -111,7 +111,7 @@ def main():
         os.makedirs(FOLDER, exist_ok=True)
         sys.exit("Put your Strava export (zip or folder) in add-strava-export/ first.")
     rows, files = read_export()
-    if not rows: sys.exit("No activities.csv found: is this the zip from Strava's 'Request Your Archive'?")
+    if not rows: sys.exit("No activities.csv found: is this the zip from Strava's 'Download your account'?")
     try: import fitdecode  # noqa: F401
     except ImportError: fitdecode = None
     header, rows = rows[0], [r for r in rows[1:] if r and r[0].strip()]

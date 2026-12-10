@@ -131,7 +131,7 @@ class Garmin(Sandbox):
 
 
 class StravaExport(Sandbox):
-    """Strava's 'Request Your Archive' zip: activities.csv + activities/ files named after the upload, not the activity."""
+    """Strava's 'Download your account' zip: activities.csv + activities/ files named after the upload, not the activity."""
     EN = ("Activity ID,Activity Date,Activity Name,Activity Type,Activity Description,Elapsed Time,Distance,Max Heart Rate,"
           "Relative Effort,Commute,Activity Private Note,Activity Gear,Filename,Athlete Weight,Bike Weight,Elapsed Time,"
           "Moving Time,Distance,Max Speed,Average Speed,Elevation Gain,Elevation Loss,Average Heart Rate")
