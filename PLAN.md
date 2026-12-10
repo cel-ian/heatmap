@@ -119,6 +119,6 @@ The app must guide people itself, interactively, free, simple and professional-l
 - [x] Records: click a distance to unfold its progression chart under the row (1 point per run, line breaks after
   1 month without one, fastest at the top, 3 months / 6 months / 1 year / 5 years / Max; record-at-the-time dots in orange).
   Replaces the separate Progress card. Checked on the demo (5 km Max, 10 km 1 year); docs/ demo rebuilt.
-- Found while testing on Windows (to fix): two setup windows can both listen on the same port (Python allows it on
-  Windows), so a second launch does not reopen the first one; Heatmap.exe opened from inside its zip runs from a temp
-  folder, so the hourly task would point there (like the Mac Applications check, ask to unzip first).
+- Fixed on `setup-steps-fixes`: Windows now reserves the setup port exclusively, so a second launch opens the existing
+  setup page; an app launched from Windows' temporary ZIP folder shows an unzip warning and does not schedule an hourly
+  task. README now tells Windows users to extract the ZIP first.

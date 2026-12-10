@@ -5,7 +5,7 @@ and opens welcome.html: pick your apps, your sports, activities without GPS, hou
 then connect Strava. Nothing here is reachable from another computer, and every request must
 carry a random key that only the page opened by this program knows.
 """
-import csv, glob, io, json, os, re, secrets, sys, threading, urllib.parse, webbrowser, zipfile
+import csv, glob, io, json, os, re, secrets, socket, sys, threading, urllib.parse, webbrowser, zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import app_paths
@@ -28,7 +28,7 @@ def state():
             "strava_connected": bool(env.get("REFRESH_TOKEN")), "first_time": not os.path.exists(heatmap.CONFIG),
             "apps": {k: {"name": v["name"], "steps": v.get("steps", v.get("how", "")), "folder": v.get("folder"), "url": v.get("url")}
                      for k, v in heatmap.SOURCES.items()},
-            "install_warning": app_paths.mac_install_warning(),
+            "install_warning": app_paths.install_warning(),
             "sport_names": build_heatmap.SPORT_GROUPS,
             "api_fields": [{"label": l, "value": v, "hint": h, "copy": l != "Category"} for l, v, h in strava_sync.API_FIELDS]}
 
@@ -60,9 +60,9 @@ def save(d):
     for k in cfg["sources"]:
         if heatmap.SOURCES[k].get("folder"): os.makedirs(os.path.join(HERE, heatmap.SOURCES[k]["folder"]), exist_ok=True)
     try:
-        warning = app_paths.mac_install_warning()
+        warning = app_paths.install_warning()
         if cfg["hourly"] and warning:
-            STATUS["log"].append(warning + ". Hourly updates are disabled until you reopen the app from Applications.")
+            STATUS["log"].append(warning + ". Hourly updates are disabled until you reopen the app.")
         else:
             strava_sync.schedule() if cfg["hourly"] else strava_sync.unschedule()
     except Exception as e:
@@ -248,9 +248,19 @@ class Handler(BaseHTTPRequestHandler):
         self.send(404, {"error": "not found"})
 
 
+class SetupHTTPServer(ThreadingHTTPServer):
+    # Windows permits shared binds with SO_REUSEADDR, so reserve the setup port exclusively.
+    allow_reuse_address = sys.platform != "win32"
+
+    def server_bind(self):
+        if sys.platform == "win32" and hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
+
+
 def run(open_browser=True):
     try:
-        server = ThreadingHTTPServer(("localhost", PORT), Handler)
+        server = SetupHTTPServer(("localhost", PORT), Handler)
     except OSError:
         print(f"Setup is already running. Opening {BASE} in your browser.")
         if open_browser and not os.environ.get("HEATMAP_NO_OPEN"): webbrowser.open(BASE)
