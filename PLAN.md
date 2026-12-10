@@ -20,6 +20,8 @@ Goal: a public, open-source app inspired by the author's private heatmap
 - Strava: each user creates their own API app, with a guided step (no shared key).
 - After publishing: issues and pull requests open; no promise of support.
 - App logo: crossing routes (chosen 2026-12-09).
+- Mac (2026-12-10, ~half the audience): free unsigned app built by CI (Python included), Windows .exe from the same
+  build, both in GitHub Releases. No Apple Developer account (99 $/yr) for now; users click "Open Anyway" once.
 
 ## Status (2026-12-09)
 - [x] Data-free copy, English UI, name "heatmap", MIT license
@@ -83,7 +85,7 @@ The app must guide people itself, interactively, free, simple and professional-l
    Strava's API page with where to click, a copy button for each value to type
    (name, website, callback domain `localhost`), checks the pasted Client ID / Secret format,
    tests the keys right away and explains any error in plain words.
-3. Then the author tests the GitHub-style ZIP himself (in his heatmap-test folder), we fix what he finds, then publish.
+3. Then the author tests the GitHub-style ZIP himself (in his heatmap-test folder), we fix what he finds, then publish. Done 2026-12-10: works.
 
 ## Publishing steps (done 2026-12-10)
 - [x] 1. Settings > General > Danger zone > Change visibility > Public (same repo: history checked clean 2026-12-09).
