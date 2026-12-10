@@ -116,8 +116,9 @@ The app must guide people itself, interactively, free, simple and professional-l
 - [x] Screens: apps -> sports -> activities without GPS -> hourly update -> Strava (only if picked) -> add files + map.
   Big tiles, progress bar, Back, "Continue" (no "Save": answers are stored after the last question).
   Yes/no questions move on by themselves. First time: nothing pre-picked. Tested in the browser (files path and Strava screen).
-- [ ] Records: click a time to unfold a progression chart (1 point per activity, line breaks after 1 month without one,
-  fastest at the top, 3 months / 6 months / 1 year / 5 years / Max).
+- [x] Records: click a distance to unfold its progression chart under the row (1 point per run, line breaks after
+  1 month without one, fastest at the top, 3 months / 6 months / 1 year / 5 years / Max; record-at-the-time dots in orange).
+  Replaces the separate Progress card. Checked on the demo (5 km Max, 10 km 1 year); docs/ demo rebuilt.
 - Found while testing on Windows (to fix): two setup windows can both listen on the same port (Python allows it on
   Windows), so a second launch does not reopen the first one; Heatmap.exe opened from inside its zip runs from a temp
   folder, so the hourly task would point there (like the Mac Applications check, ask to unzip first).

@@ -76,6 +76,9 @@
   table.rec td { padding: 7px 8px; border-bottom: 1px solid #252525; }
   table.rec tr.pick { cursor: pointer; }
   table.rec tr.pick:hover td, table.rec tr.sel td { background: #232323; }
+  table.rec .caret { display: inline-block; width: 14px; color: #fc5200; }
+  table.rec tr.prog-row td { background: #1d1d1d; padding: 12px 12px 14px; }
+  table.rec tr.prog-row .chips { margin-bottom: 8px; }
   .badge { background: #fc5200; color: #fff; font-size: 10px; border-radius: 4px; padding: 1px 5px; margin-left: 6px; }
   .muted { color: #888; }
   .cal { display: grid; grid-template-columns: 40px repeat(31, minmax(0, 1fr)) 96px; gap: 3px; align-items: center; }
@@ -169,7 +172,6 @@
   <h2>Personal records</h2>
   <div class="sub" id="recSub"></div>
   <div class="card"><table class="rec" id="recTable"></table></div>
-  <div class="card"><h3 id="progTitle"></h3><div class="chips" id="progDist" style="margin-bottom:10px"></div><div class="chart" id="prog"></div></div>
   <div class="card"><h3>Races</h3><table class="rec" id="races"></table></div>
 </div></section>
 <section class="view" id="sumView"><div class="wrap">
@@ -631,19 +633,25 @@ for (const [id, list] of Object.entries(EFFORTS)) {
 }
 for (const k in efforts) efforts[k].sort((x, y) => x.a.start < y.a.start ? -1 : 1);
 const best = k => efforts[k].reduce((b, e) => (!b || e.sec < b.sec ? e : b), null);
-let progDist = efforts['5K'] ? '5K' : (Object.keys(efforts)[0] || null);
+// The progression chart opens under the row you click (one at a time), with a time range to pick.
+let openDist = null, progRange = 'max';
+const RANGES = [['3m', '3 months', 3], ['6m', '6 months', 6], ['1y', '1 year', 12], ['5y', '5 years', 60], ['max', 'Max', 0]];
 
 views.recView = () => {
   const runs = ACTS.filter(a => a.cal === 'Run' && a.gps).length, done = Object.keys(EFFORTS).length;
   const left = ACTS.filter(a => a.cal === 'Run' && a.gps && !(String(a.id) in EFFORTS)).length;
   const synced = ACTS.some(a => !a.source);   // best efforts come from the Strava sync only
+  const any = DIST.some(([k]) => efforts[k]);
   document.getElementById('recSub').textContent = `Best times over all your runs since ${allYears[0] || '–'}.` +
+    (any ? ' Click a distance to see how your time changed.' : '') +
     (synced && left > 0 ? ` ${left} runs still to fetch (hourly sync).` : '');
   const recent = Date.now() - 30 * 864e5;
   const rows = DIST.filter(([k]) => efforts[k]).map(([k, m, label]) => {
-    const b = best(k), isNew = new Date(b.a.start) > recent;
-    return `<tr class="pick${k === progDist ? ' sel' : ''}" data-k="${k}"><td>${label}</td><td><b>${dur(b.sec)}</b>${isNew ? '<span class="badge">new</span>' : ''}</td>
-      <td>${pace(b.sec, m)}</td><td>${dateFmt(b.a.start)}</td><td class="muted">${esc(b.a.name)}</td><td class="muted">${efforts[k].length}×</td></tr>`;
+    const b = best(k), isNew = new Date(b.a.start) > recent, open = k === openDist;
+    return `<tr class="pick${open ? ' sel' : ''}" data-k="${k}" aria-expanded="${open}"><td><span class="caret">${open ? '▾' : '▸'}</span>${label}</td>
+      <td><b>${dur(b.sec)}</b>${isNew ? '<span class="badge">new</span>' : ''}</td>
+      <td>${pace(b.sec, m)}</td><td>${dateFmt(b.a.start)}</td><td class="muted">${esc(b.a.name)}</td><td class="muted">${efforts[k].length}×</td></tr>` +
+      (open ? `<tr class="prog-row"><td colspan="6"><div class="chips" id="progRange"></div><div class="chart" id="prog"></div></td></tr>` : '');
   });
   const tbl = document.getElementById('recTable');
   tbl.innerHTML = rows.length ? '<tr><th>Distance</th><th>Record</th><th>Pace</th><th>Date</th><th>Activity</th><th>Efforts</th></tr>' + rows.join('')
@@ -651,8 +659,12 @@ views.recView = () => {
         : 'No best times yet: they come from runs with a GPS track (Strava sync, exports or files).'}</td></tr>`;
   if (glitches.length) tbl.innerHTML += `<tr><td colspan="6" class="muted" style="border:0;padding-top:12px">Set aside (probable GPS error, e.g. a tunnel): ` +
     glitches.map(g => `${DIST.find(d => d[0] === g.name)[2]} in ${dur(g.sec)} (${esc(g.a.name)}, ${dateFmt(g.a.start)})`).join(' · ') + '</td></tr>';
-  tbl.onclick = e => { const r = e.target.closest('[data-k]'); if (r) { progDist = r.dataset.k; views.recView(); } };
-  chips('progDist', DIST.filter(([k]) => efforts[k]).map(([k, , l]) => [k, l]), progDist, k => { progDist = k; views.recView(); });
+  tbl.onclick = e => {
+    if (e.target.closest('.prog-row')) return;             // clicks inside the chart stay there
+    const r = e.target.closest('tr.pick'); if (!r) return;
+    openDist = openDist === r.dataset.k ? null : r.dataset.k;   // click again to fold it
+    views.recView();
+  };
   drawProgress();
   const races = ACTS.filter(a => a.race && a.cal === 'Run').reverse();
   document.getElementById('races').innerHTML = races.length
@@ -662,43 +674,51 @@ views.recView = () => {
 };
 
 function drawProgress() {
-  const box = document.getElementById('prog'), title = document.getElementById('progTitle');
-  if (!progDist) { box.innerHTML = ''; title.textContent = 'Progress'; return; }
-  const [, meters, label] = DIST.find(d => d[0] === progDist), list = efforts[progDist];
-  title.textContent = `Progress · ${label}`;
-  const W = 1000, H = 300, L0 = 56, R0 = 16, T0 = 14, B0 = 30;
-  const t0 = new Date(list[0].a.start.slice(0, 10)).getTime(), t1 = Math.max(Date.now(), t0 + 30 * 864e5);
-  // scale: from the record to 1.5x the record (much slower efforts = easy runs/walks, hidden), round labels
-  const bestS = Math.min(...list.map(e => e.sec)), cap = bestS * 1.5;
-  const shown = list.filter(e => e.sec <= cap), hidden = list.length - shown.length;
-  const raw = Math.max(...shown.map(e => e.sec)) - bestS || 30;
+  const box = document.getElementById('prog');
+  if (!box || !openDist || !efforts[openDist]) return;
+  chips('progRange', RANGES.map(([k, l]) => [k, l]), progRange, k => { progRange = k; drawProgress(); });
+  const [, meters, label] = DIST.find(d => d[0] === openDist), all = efforts[openDist];
+  const [, rangeLabel, months] = RANGES.find(r => r[0] === progRange);
+  const day = e => new Date(e.a.start.slice(0, 10)).getTime();
+  // record at the time, over the whole history (a PR stays a PR whatever range is shown)
+  let bestSec = Infinity;
+  const pr = new Set(all.filter(e => e.sec < bestSec && (bestSec = e.sec, true)));
+  const now = Date.now(), start = new Date(); start.setMonth(start.getMonth() - months);
+  const from = months ? start.getTime() : day(all[0]);
+  // much slower efforts (>1.5x the record: easy runs, walks) would squash the chart: hidden, and said so
+  const cap = Math.min(...all.map(e => e.sec)) * 1.5;
+  const inRange = all.filter(e => day(e) >= from), list = inRange.filter(e => e.sec <= cap || pr.has(e));
+  const hidden = inRange.length - list.length;
+  if (!list.length) {
+    box.innerHTML = `<p class="muted" style="margin:14px 0">No ${label} in the last ${rangeLabel}. Pick a longer range.</p>`;
+    return;
+  }
+  const W = 1000, H = 280, L0 = 56, R0 = 16, T0 = 14, B0 = 30;
+  const t0 = from, t1 = Math.max(now, t0 + 30 * 864e5);
+  const lo0 = Math.min(...list.map(e => e.sec)), raw = Math.max(...list.map(e => e.sec)) - lo0 || 30;
   const step = [5, 10, 15, 30, 60, 120, 300, 600, 900, 1800].find(v => raw / v <= 5) || 3600;
-  let lo = Math.floor((bestS - step * 0.3) / step) * step, hi = Math.ceil((bestS + raw + step * 0.3) / step) * step;
+  const lo = Math.floor((lo0 - step * 0.3) / step) * step, hi = Math.ceil((lo0 + raw + step * 0.3) / step) * step;
   const X = t => L0 + (t - t0) / (t1 - t0) * (W - L0 - R0);
-  const Y = s => T0 + (Math.min(s, hi) - lo) / (hi - lo) * (H - T0 - B0);     // faster = higher up; off-scale points sit on the bottom edge
+  const Y = s => T0 + (s - lo) / (hi - lo) * (H - T0 - B0);     // fastest at the top
   let g = '';
-  for (let s = lo; s <= hi + 0.1; s += step) {
+  for (let s = lo; s <= hi + 0.1; s += step)
     g += `<line x1="${L0}" x2="${W - R0}" y1="${Y(s)}" y2="${Y(s)}" stroke="#2a2a2a"/><text x="${L0 - 8}" y="${Y(s) + 4}" text-anchor="end">${dur(s)}</text>`;
-  }
-  const d0 = new Date(t0); d0.setDate(1);
-  const span = (t1 - t0) / (30 * 864e5), stepM = span > 18 ? 6 : span > 8 ? 3 : 1;
-  for (let d = new Date(d0.getFullYear(), Math.ceil(d0.getMonth() / stepM) * stepM, 1); d.getTime() <= t1; d.setMonth(d.getMonth() + stepM)) {
-    if (d.getTime() < t0) continue;
-    g += `<text x="${X(d.getTime())}" y="${H - 8}" text-anchor="middle">${MONTHS[d.getMonth()]} ${String(d.getFullYear()).slice(2)}</text>`;
-  }
-  // best-so-far step line + every effort as a dot
-  let bestSec = Infinity, path = '', dots = '';
+  const span = (t1 - t0) / (30.4 * 864e5), stepM = span > 36 ? 12 : span > 18 ? 6 : span > 8 ? 3 : 1;
+  const d0 = new Date(t0);
+  for (let d = new Date(d0.getFullYear(), Math.ceil((d0.getMonth() + (d0.getDate() > 1 ? 1 : 0)) / stepM) * stepM, 1); d.getTime() <= t1; d.setMonth(d.getMonth() + stepM))
+    g += `<text x="${X(d.getTime())}" y="${H - 8}" text-anchor="middle">${stepM === 12 ? d.getFullYear() : MONTHS[d.getMonth()] + ' ' + String(d.getFullYear()).slice(2)}</text>`;
+  // one point per run; the line breaks when more than a month passes without this distance
+  let path = '', dots = '', prev = null;
   for (const e of list) {
-    const x = X(new Date(e.a.start.slice(0, 10)).getTime()), pr = e.sec < bestSec;
-    if (e.sec > cap && !pr) continue;
-    if (pr) { path += path ? ` H${x.toFixed(1)} V${Y(e.sec).toFixed(1)}` : `M${x.toFixed(1)} ${Y(e.sec).toFixed(1)}`; bestSec = e.sec; }
-    const tip = `<b>${dur(e.sec)}</b> · ${pace(e.sec, meters)}${pr ? ' · <b style="color:#fc5200">PR</b>' : ''}<br>${dateFmt(e.a.start)} · ${esc(e.a.name)}`;
-    dots += `<circle cx="${x.toFixed(1)}" cy="${Y(e.sec).toFixed(1)}" r="${pr ? 4.5 : 3.5}" fill="${pr ? '#fc5200' : '#6b6b6b'}" stroke="#1b1b1b" stroke-width="2"/>` +
-            `<circle cx="${x.toFixed(1)}" cy="${Y(e.sec).toFixed(1)}" r="10" fill="transparent" data-tip='${attr(tip)}'/>`;
+    const t = day(e), x = X(t).toFixed(1), y = Y(e.sec).toFixed(1), isPr = pr.has(e);
+    path += (prev !== null && t - prev <= 31 * 864e5 ? ' L' : ' M') + `${x} ${y}`; prev = t;
+    const tip = `<b>${dur(e.sec)}</b> · ${pace(e.sec, meters)}${isPr ? ' · <b style="color:#fc5200">PR</b>' : ''}<br>${dateFmt(e.a.start)} · ${esc(e.a.name)}`;
+    dots += `<circle cx="${x}" cy="${y}" r="${isPr ? 5 : 3.5}" fill="${isPr ? '#fc5200' : '#d9d9d9'}" stroke="#1b1b1b" stroke-width="2"/>` +
+            `<circle cx="${x}" cy="${y}" r="10" fill="transparent" data-tip='${attr(tip)}'/>`;
   }
-  path += ` H${X(t1).toFixed(1)}`;
-  box.innerHTML = `<svg viewBox="0 0 ${W} ${H}">${g}<path d="${path}" fill="none" stroke="#fc5200" stroke-width="2"/>${dots}</svg>
-    <div class="legend" style="margin:8px 0 0"><span><i style="background:#fc5200"></i>record at the time (line = best so far)</span><span><i style="background:#6b6b6b"></i>other efforts</span><span class="muted">faster = higher</span>${hidden ? `<span class="muted">${hidden} slow effort${hidden > 1 ? 's' : ''} (>1.5× the record) hidden</span>` : ''}</div>`;
+  box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${label} times over ${rangeLabel}">${g}<path d="${path.trim()}" fill="none" stroke="#8a8a8a" stroke-width="1.5" stroke-linejoin="round"/>${dots}</svg>
+    <div class="legend" style="margin:8px 0 0"><span><i style="background:#d9d9d9"></i>one run</span><span><i style="background:#fc5200"></i>new record at the time</span>
+      <span class="muted">faster = higher · the line breaks after a month without a ${label}</span>${hidden ? `<span class="muted">${hidden} much slower run${hidden > 1 ? 's' : ''} (over 1.5× the record) hidden</span>` : ''}</div>`;
 }
 
 // ---------- Year in review ----------
