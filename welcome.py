@@ -126,7 +126,8 @@ def peek(source):
             name = next((n for n in z.namelist() if n.lower().rsplit("/", 1)[-1] == "activities.csv"), None)
             if name:
                 rows = list(csv.reader(io.TextIOWrapper(z.open(name), encoding="utf-8-sig", errors="replace")))
-                return True, f"Strava export found: {max(0, len(rows) - 1)} activities."
+                n = max(0, len(rows) - 1)
+                return True, f"Strava export found: {n} activit{'y' if n == 1 else 'ies'}."
         if any(p.endswith("activities.csv") for p in every): return True, "Strava export found (unzipped folder)."
         return False, "This doesn't look like a Strava export: there's no activities.csv inside. Use the zip from Strava's email."
     if source == "garmin":
@@ -201,7 +202,7 @@ class Handler(BaseHTTPRequestHandler):
         if path.lower().endswith(".zip") and not zipfile.is_zipfile(tmp):   # half-downloaded, or not a zip at all
             os.remove(tmp); return self.send(400, {"error": "this isn't a complete zip file (maybe the download didn't finish)"})
         os.replace(tmp, path)
-        return self.send(200, {"ok": True, "size": n})
+        return self.send(200, {"ok": True, "size": n, "replaced": heatmap.keep_newest(self.headers.get("X-Source"), HERE)})
 
     def do_POST(self):
         n = max(0, int(self.headers.get("Content-Length") or 0))
@@ -223,7 +224,11 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, {"ok": True})
         if path == "/api/check":    # what's in an app's folder now, in plain words
             ok, msg = peek(d.get("source"))
-            return self.send(200, {"ok": ok, "message": msg})
+            return self.send(200, {"ok": ok, "message": msg, "previous": heatmap.has_previous(d.get("source"), HERE)})
+        if path == "/api/back":     # go back to the export the last one replaced (again: forward)
+            ok = heatmap.go_back(d.get("source"), HERE)
+            if ok and d.get("discard"): heatmap.drop_previous(d.get("source"), HERE)   # it was the wrong file: forget it
+            return self.send(200, {"ok": ok})
         if path == "/api/build":
             if STATUS["building"]: STATUS["again"] = True
             else:

@@ -66,6 +66,8 @@ Goal: a public, open-source app inspired by the author's private heatmap
 - 2026-12-10 (ea3673d): best times computed from activity files (Codex), GPS jumps filtered; on the author's
   real export they match Strava's within 1-12 s. Several Strava exports in one folder: all read, newest wins.
   The author re-ran the full setup with the new ZIP. CI #18 green (gitleaks, Windows, Linux, macOS 3.10 + 3.13).
+- 2026-12-10: a new full export replaces the old one (old one kept in previous/, 'Use <file> instead' button,
+  a wrong file restores the old one). add-strava-export/ and previous/ added to .gitignore (were missing).
 - Real export checked (French, 2026-12-10): dates, sports and distances read; activities deleted on Strava after the
   export are skipped (sync's all_ids). Some start times differ from Strava's by 1-2 h: uploads from other apps whose
   files carry no time zone (the export can't tell us which one).

@@ -62,7 +62,7 @@ class WelcomePage(unittest.TestCase):
             self.assertEqual((status, r["ok"]), (200, True))
             self.assertTrue(os.path.exists(os.path.join(self.dir, "add-strava-export", "export été.zip")))
             ok = json.loads(self.request("POST", "/api/check", {"source": "strava_export"})[2])
-            self.assertEqual(ok, {"ok": True, "message": "Strava export found: 3 activities."})
+            self.assertEqual(ok, {"ok": True, "message": "Strava export found: 3 activities.", "previous": ""})
             # a zip that isn't a Strava export is named as such
             self.assertEqual(self.upload("garmin", "broken.zip", b"not a zip")[0], 400)   # not kept
             self.upload("garmin", "photos.zip", self.strava_zip())
@@ -71,6 +71,40 @@ class WelcomePage(unittest.TestCase):
             # a folder keeps its own sub-folders (Samsung Health)
             self.assertEqual(self.upload("samsung", "samsunghealth_1/a/b.csv", b"x")[0], 200)
             self.assertTrue(os.path.exists(os.path.join(self.dir, "add-samsung", "samsunghealth_1", "a", "b.csv")))
+
+    def test_new_export_replaces_the_old_one(self):
+        with mock.patch.object(welcome, "HERE", self.dir):
+            folder = os.path.join(self.dir, "add-strava-export")
+            check = lambda: json.loads(self.request("POST", "/api/check", {"source": "strava_export"})[2])
+            self.assertFalse(self.upload("strava_export", "old.zip", self.strava_zip(3))[1]["replaced"])
+            self.assertTrue(self.upload("strava_export", "new.zip", self.strava_zip(5))[1]["replaced"])
+            self.assertEqual(os.listdir(folder), ["new.zip"])
+            self.assertEqual(check(), {"ok": True, "message": "Strava export found: 5 activities.", "previous": "old.zip"})
+            # go back, and forward again
+            self.request("POST", "/api/back", {"source": "strava_export"})
+            self.assertEqual(os.listdir(folder), ["old.zip"])
+            self.request("POST", "/api/back", {"source": "strava_export"})
+            self.assertEqual(os.listdir(folder), ["new.zip"])
+            # the wrong file: the page puts the last good export back and forgets the wrong one
+            self.upload("strava_export", "photos.zip", self.garmin_zip())
+            self.assertFalse(check()["ok"])
+            self.request("POST", "/api/back", {"source": "strava_export", "discard": True})
+            self.assertEqual(os.listdir(folder), ["new.zip"])
+            self.assertEqual(check()["previous"], "old.zip")     # still there to go back to
+            self.request("POST", "/api/back", {"source": "strava_export"})
+            self.assertEqual(os.listdir(folder), ["old.zip"])
+            self.request("POST", "/api/back", {"source": "strava_export"})
+            # GPX files add up: nothing is replaced
+            self.upload("files", "a.gpx", b"<gpx/>"); self.upload("files", "b.gpx", b"<gpx/>")
+            self.assertEqual(sorted(os.listdir(os.path.join(self.dir, "add-tracks"))), ["a.gpx", "b.gpx"])
+            # nothing left the app's own folder
+            self.assertEqual(sorted(os.listdir(self.dir)), ["add-strava-export", "add-tracks", "previous"])
+
+    def garmin_zip(self):
+        import zipfile
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as z: z.writestr("DI_CONNECT/x.json", "{}")
+        return buf.getvalue()
 
     def test_drop_is_private_and_stays_in_its_folder(self):
         with mock.patch.object(welcome, "HERE", self.dir):

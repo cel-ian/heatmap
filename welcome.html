@@ -429,7 +429,7 @@ async function send(src, files) {
   const box = document.querySelector(`.src[data-src="${src}"]`), st = box.querySelector('.state');
   files = files.filter(([, name]) => READS.test(name));
   if (!files.length) { st.className = 'state bad'; st.textContent = 'That isn\'t a file this app reads (zip, gpx, tcx or fit).'; return; }
-  const total = files.reduce((s, [f]) => s + f.size, 0); let sent = 0;
+  const total = files.reduce((s, [f]) => s + f.size, 0); let sent = 0, replaced = false;
   box.querySelector('.prog') || st.insertAdjacentHTML('beforebegin', '<div class="prog"><i></i></div>');
   const bar = box.querySelector('.prog i');
   for (const [f, name] of files) {
@@ -444,16 +444,28 @@ async function send(src, files) {
       x.send(f);
     });
     if (r.error) { st.className = 'state bad'; st.textContent = `Couldn't copy ${name}: ${r.error}.`; return; }
-    sent += f.size;
+    sent += f.size; replaced = replaced || r.replaced;
   }
   bar.style.width = '100%';
-  if (await check(src)) rebuild();
+  if (await check(src, false, replaced ? 'It replaces the one you added before.' : '')) return rebuild();
+  if (replaced) {   // the wrong file: put the previous export back, so the map keeps working
+    await api('/api/back', { source: src, discard: true });
+    st.textContent += ' Your previous file is still used.';
+  }
 }
-async function check(src, quiet) {   // look at what's in the folder now and say so in plain words
+async function back(src) {
+  await api('/api/back', { source: src });
+  if (await check(src, false, 'Switched.')) rebuild();
+}
+async function check(src, quiet, extra) {   // look at what's in the folder now and say so in plain words
   const st = document.querySelector(`.src[data-src="${src}"] .state`);
   const r = await api('/api/check', { source: src }).catch(() => ({ ok: false, message: '' }));
   if (quiet && !r.ok) return false;       // nothing added yet: leave the box empty
-  st.className = 'state ' + (r.ok ? 'ok' : 'bad'); st.textContent = r.message;
+  st.className = 'state ' + (r.ok ? 'ok' : 'bad'); st.textContent = r.message + (r.ok && extra ? ' ' + extra : '');
+  if (r.ok && r.previous) {
+    const b = document.createElement('button'); b.className = 'link'; b.textContent = `Use ${r.previous} instead`;
+    b.onclick = () => back(src); st.append(' ', b);
+  }
   return r.ok;
 }
 async function rebuild() {

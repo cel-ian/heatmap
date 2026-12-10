@@ -11,7 +11,7 @@
 Everything stays on this computer. Nothing is sent anywhere except to Strava (to fetch your
 own activities, if you connect it) and to the map server (for the map background).
 """
-import glob, json, os, platform, subprocess, sys, webbrowser
+import glob, json, os, platform, shutil, subprocess, sys, webbrowser
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -19,25 +19,26 @@ import build_heatmap  # noqa: E402
 
 CONFIG = os.path.join(HERE, "config.json")
 STATE = os.path.join(HERE, ".import-state.json")   # which export files were already imported
+PREVIOUS = os.path.join(HERE, "previous")   # the export each new one replaced, to go back to
 
 # Apps you can connect. "folder" ones: export your data from the app, drop the file in the folder:
 # the next update (hourly, or `python heatmap.py update`) imports it by itself.
 SOURCES = {
     "strava": {"name": "Strava", "how": "automatic: connects once, then syncs every hour"},
-    "strava_export": {"name": "Strava export (no subscription needed)", "folder": "add-strava-export",
+    "strava_export": {"name": "Strava export (no subscription needed)", "folder": "add-strava-export", "replace": True,
                       "module": "import_strava_export", "url": "https://www.strava.com/athlete/download_my_account",
                       "steps": "On Strava's page, click 'Request Download'. Strava emails you a link (can take a few hours). "
                                "Download the zip and drop it in the folder that opens. It's a copy: for newer activities, "
-                               "drop a newer export later (Strava allows one a week), or export single activities "
-                               "as GPX (activity page > ... > Export GPX) into the GPX folder."},
-    "garmin": {"name": "Garmin Connect", "folder": "add-garmin", "module": "import_garmin",
+                               "drop a newer export later (it replaces this one; Strava allows one a week), or export "
+                               "single activities as GPX (activity page > ... > Export GPX) into the GPX folder."},
+    "garmin": {"name": "Garmin Connect", "folder": "add-garmin", "module": "import_garmin", "replace": True,
                "url": "https://www.garmin.com/account/datamanagement/exportdata/",
                "steps": "Click 'Request Data Export'. Garmin emails you a link (can take a few days). "
                         "Download the zip and drop it in the folder that opens."},
-    "apple": {"name": "Apple Health (iPhone, Apple Watch)", "folder": "add-apple", "module": "import_apple_health",
+    "apple": {"name": "Apple Health (iPhone, Apple Watch)", "folder": "add-apple", "module": "import_apple_health", "replace": True,
               "steps": "On your iPhone: Health app > your picture (top right) > Export All Health Data. "
                        "Send export.zip to this computer (AirDrop, email, cloud) and drop it in the folder that opens."},
-    "samsung": {"name": "Samsung Health", "folder": "add-samsung", "module": "import_samsung",
+    "samsung": {"name": "Samsung Health", "folder": "add-samsung", "module": "import_samsung", "replace": True,
                 "steps": "In Samsung Health: menu > Settings > Download personal data. Copy the "
                          "samsunghealth_... folder to this computer and drop it in the folder that opens."},
     "files": {"name": "GPX / TCX / FIT files (Coros, Polar, Suunto, Wahoo, Komoot...)", "folder": "add-tracks",
@@ -136,6 +137,62 @@ def fingerprint(folder):
     return out
 
 
+def _items(folder):
+    """What's at the top of an app's folder: one entry per export (a zip, or an unzipped folder)."""
+    skip = lambda n: n.startswith(".") or n.lower() in ("desktop.ini", "thumbs.db") or n.endswith(".part")
+    return [os.path.join(folder, n) for n in os.listdir(folder) if not skip(n)] if os.path.isdir(folder) else []
+
+
+def _arrived(path):
+    """When an export arrived here (copying keeps the file's date on some systems, so take the latest)."""
+    files = [path] if os.path.isfile(path) else glob.glob(os.path.join(path, "**", "*"), recursive=True) or [path]
+    return max(max(os.stat(f).st_mtime, os.stat(f).st_ctime) for f in files)
+
+
+def keep_newest(key, here=None):
+    """A full export (Strava, Garmin, Apple, Samsung) replaces the one before: keep only the newest in the folder.
+
+    The older ones move to previous/<folder>/ (one step back; what was there before is dropped).
+    Returns True when something was replaced.
+    """
+    src = SOURCES.get(key) or {}
+    if not src.get("replace"): return False
+    here = here or HERE
+    items = sorted(_items(os.path.join(here, src["folder"])), key=_arrived)
+    if len(items) < 2: return False
+    back = os.path.join(here, "previous", src["folder"])
+    shutil.rmtree(back + ".older", ignore_errors=True)        # kept only until the next export (see drop_previous)
+    if os.path.isdir(back): os.replace(back, back + ".older")
+    os.makedirs(back)
+    for p in items[:-1]: shutil.move(p, os.path.join(back, os.path.basename(p)))
+    return True
+
+
+def has_previous(key, here=None):
+    """Name of the export the current one replaced ("" if none)."""
+    src = SOURCES.get(key) or {}
+    items = _items(os.path.join(here or HERE, "previous", src["folder"])) if src.get("replace") else []
+    return ", ".join(sorted(os.path.basename(p) for p in items))
+
+
+def drop_previous(key, here=None):
+    """Forget the wrong file that was just dropped; the export before it becomes 'previous' again."""
+    back = os.path.join(here or HERE, "previous", SOURCES[key]["folder"])
+    shutil.rmtree(back, ignore_errors=True)
+    if os.path.isdir(back + ".older"): os.replace(back + ".older", back)
+
+
+def go_back(key, here=None):
+    """Swap the current export and the previous one (doing it again swaps them back)."""
+    if not has_previous(key, here): return False
+    here = here or HERE
+    folder, back = os.path.join(here, SOURCES[key]["folder"]), os.path.join(here, "previous", SOURCES[key]["folder"])
+    swap = back + ".swap"
+    shutil.rmtree(swap, ignore_errors=True); os.makedirs(folder, exist_ok=True)
+    os.replace(folder, swap); os.replace(back, folder); os.replace(swap, back)
+    return True
+
+
 def import_new_exports():
     """Run an app's importer when its folder has new files."""
     import importlib
@@ -143,6 +200,7 @@ def import_new_exports():
     for k, src in SOURCES.items():
         if "module" not in src: continue
         folder = os.path.join(HERE, src["folder"])
+        if keep_newest(k): print(f"{src['folder']}/: the newest export replaces the older one (kept in previous/{src['folder']}/).")
         fp = fingerprint(folder) if os.path.isdir(folder) else []
         if not fp or state.get(k) == fp: continue
         print(f"New {src['name']} export found, importing...")
@@ -179,6 +237,7 @@ def disconnect():
         "heatmap.html", "sync.log", "samsung.json", "manual-additions.json", "config.json", ".import-state.json")
         or os.path.basename(p).startswith(("tracks-", "import-")) and p.endswith(".json")]
     data += [os.path.join(HERE, s["folder"]) for s in SOURCES.values() if "folder" in s and os.path.isdir(os.path.join(HERE, s["folder"]))]
+    if os.path.isdir(PREVIOUS): data.append(PREVIOUS)
     if not data:
         print("No data files left."); return
     print("Your data files on this computer:\n  " + "\n  ".join(os.path.relpath(p, HERE) for p in data))
