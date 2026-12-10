@@ -246,7 +246,7 @@ $t = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(5) -RepetitionInte
 $s = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Minutes 30)
 Register-ScheduledTask -TaskName '{TASK}' -Action $a -Trigger $t -Settings $s -Description 'Updates the local heatmap from Strava' -Force | Out-Null
 """
-        r = subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True, text=True)
+        r = subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True, text=True, timeout=30)
         if r.returncode: raise RuntimeError("Could not create the scheduled task: " + r.stderr.strip()[:300])
     elif system == "Darwin":
         plist = os.path.expanduser(f"~/Library/LaunchAgents/{LAUNCHD}.plist")
@@ -262,8 +262,8 @@ Register-ScheduledTask -TaskName '{TASK}' -Action $a -Trigger $t -Settings $s -D
   <key>RunAtLoad</key><true/>
 </dict></plist>
 """)
-        subprocess.run(["launchctl", "unload", plist], capture_output=True)
-        r = subprocess.run(["launchctl", "load", plist], capture_output=True, text=True)
+        subprocess.run(["launchctl", "unload", plist], capture_output=True, timeout=15)
+        r = subprocess.run(["launchctl", "load", plist], capture_output=True, text=True, timeout=30)
         if r.returncode: raise RuntimeError("Could not load the launchd job: " + r.stderr.strip()[:300])
     else:
         if FROZEN:
@@ -271,9 +271,9 @@ Register-ScheduledTask -TaskName '{TASK}' -Action $a -Trigger $t -Settings $s -D
         else:
             command = f'"{executable}" "{args[0]}" update'
         line = f'0 * * * * cd "{HERE}" && {command}  # {TASK}'
-        cur = subprocess.run(["crontab", "-l"], capture_output=True, text=True)
+        cur = subprocess.run(["crontab", "-l"], capture_output=True, text=True, timeout=15)
         lines = [l for l in (cur.stdout if cur.returncode == 0 else "").splitlines() if TASK not in l]
-        r = subprocess.run(["crontab", "-"], input="\n".join(lines + [line]) + "\n", capture_output=True, text=True)
+        r = subprocess.run(["crontab", "-"], input="\n".join(lines + [line]) + "\n", capture_output=True, text=True, timeout=15)
         if r.returncode:
             print(f"Could not edit your crontab. Add this line yourself (crontab -e):\n{line}"); return
     print(f"Hourly sync scheduled ({system}).")
@@ -284,16 +284,16 @@ def unschedule():
     system = platform.system()
     if system == "Windows":
         subprocess.run(["powershell", "-NoProfile", "-Command",
-                        f"Unregister-ScheduledTask -TaskName '{TASK}' -Confirm:$false"], capture_output=True)
+                        f"Unregister-ScheduledTask -TaskName '{TASK}' -Confirm:$false"], capture_output=True, timeout=30)
     elif system == "Darwin":
         plist = os.path.expanduser(f"~/Library/LaunchAgents/{LAUNCHD}.plist")
-        subprocess.run(["launchctl", "unload", plist], capture_output=True)
+        subprocess.run(["launchctl", "unload", plist], capture_output=True, timeout=15)
         if os.path.exists(plist): os.remove(plist)
     else:
-        cur = subprocess.run(["crontab", "-l"], capture_output=True, text=True)
+        cur = subprocess.run(["crontab", "-l"], capture_output=True, text=True, timeout=15)
         if cur.returncode == 0:
             keep = [l for l in cur.stdout.splitlines() if TASK not in l]
-            subprocess.run(["crontab", "-"], input="\n".join(keep) + "\n", text=True)
+            subprocess.run(["crontab", "-"], input="\n".join(keep) + "\n", text=True, timeout=15)
     print("Hourly sync removed. Your data files are untouched.")
 
 

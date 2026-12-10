@@ -86,24 +86,39 @@ class WindowsTask(unittest.TestCase):
 class RealScheduler(unittest.TestCase):
     """Installs the real hourly job on this machine, checks it exists, removes it."""
     def test_real(self):
-        system = platform.system()
-        s.schedule()
         try:
-            if system == "Linux":
-                out = subprocess.run(["crontab", "-l"], capture_output=True, text=True).stdout
-                self.assertIn(s.TASK, out)
-            elif system == "Darwin":
-                out = subprocess.run(["launchctl", "list"], capture_output=True, text=True).stdout
-                self.assertIn(s.LAUNCHD, out)
-            else:
-                r = subprocess.run(["powershell", "-NoProfile", "-Command", f"Get-ScheduledTask -TaskName '{s.TASK}'"],
-                                   capture_output=True, text=True)
-                self.assertEqual(r.returncode, 0, r.stderr)
-        finally:
-            s.unschedule()
+            result = subprocess.run(
+                [sys.executable, "-c",
+                 "import sys; sys.path[:0] = sys.argv[1:3]; "
+                 "from test_schedule import _run_real_schedule_check; _run_real_schedule_check()",
+                 os.path.dirname(__file__), os.path.dirname(os.path.dirname(__file__))],
+                capture_output=True, text=True, timeout=90,
+                cwd=os.path.dirname(os.path.dirname(__file__)))
+        except subprocess.TimeoutExpired as e:
+            self.fail(f"real scheduler test exceeded 90 seconds: {e}")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+
+def _run_real_schedule_check():
+    """Run scheduler checks in a killable child so a stuck OS scheduler can't hang unittest."""
+    system = platform.system()
+    try:
+        s.schedule()
         if system == "Linux":
-            out = subprocess.run(["crontab", "-l"], capture_output=True, text=True).stdout
-            self.assertNotIn(s.TASK, out)
+            out = subprocess.run(["crontab", "-l"], capture_output=True, text=True, timeout=15).stdout
+            assert s.TASK in out, "scheduled cron entry not found"
+        elif system == "Darwin":
+            out = subprocess.run(["launchctl", "list"], capture_output=True, text=True, timeout=15).stdout
+            assert s.LAUNCHD in out, "launchd job not found"
+        else:
+            r = subprocess.run(["powershell", "-NoProfile", "-Command", f"Get-ScheduledTask -TaskName '{s.TASK}'"],
+                               capture_output=True, text=True, timeout=15)
+            assert r.returncode == 0, r.stderr
+    finally:
+        s.unschedule()
+    if system == "Linux":
+        out = subprocess.run(["crontab", "-l"], capture_output=True, text=True, timeout=15).stdout
+        assert s.TASK not in out, "cron entry remains after unschedule"
 
 
 if __name__ == "__main__":

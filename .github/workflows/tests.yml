@@ -2,11 +2,16 @@
 # HEATMAP_REAL_SCHEDULE=1: also installs the real hourly job (cron / launchd / Task Scheduler),
 # checks it, then removes it.
 name: tests
-on: [push, pull_request, workflow_dispatch]
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
   test:
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
@@ -24,7 +29,7 @@ jobs:
         run: |
           mkdir -p samples
           for f in 20200813_run_garmin_fenix_6.fit 20210218_zwift_bike_race.fit 20191117_tri_garmin_fenix_3_hr.fit; do
-            curl -sSfL -o samples/$f https://raw.githubusercontent.com/msimms/TestFilesForFitnessApps/master/fit/$f
+            curl --connect-timeout 10 --max-time 60 --retry 2 -sSfL -o samples/$f https://raw.githubusercontent.com/msimms/TestFilesForFitnessApps/master/fit/$f
           done
       - run: python -m unittest discover -s tests -v
         env:

@@ -173,7 +173,7 @@ class Handler(BaseHTTPRequestHandler):
             html = open(os.path.join(BUNDLE_DIR, "welcome.html"), encoding="utf-8").read().replace("__KEY__", KEY)
             return self.send(200, html, "text/html")
         if url.path in ("/app-logo.svg",):
-            return self.send(200, open(os.path.join(BUNDLE_DIR, url.path[1:]), "rb").read(), "image/svg+xml")
+            return self.send(200, open(os.path.join(BUNDLE_DIR, "app-logo.svg"), "rb").read(), "image/svg+xml")
         if url.path == "/strava":   # Strava sends the browser back here after 'Authorize'
             q = urllib.parse.parse_qs(url.query)
             try:
