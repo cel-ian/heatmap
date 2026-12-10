@@ -13,7 +13,7 @@ Goal: a public, open-source app inspired by the author's private heatmap
 - First run: a welcome page in the browser (apps, 6 sport groups, activities without GPS, Strava "Only You"
   included by default, hourly updates). Unticked sports are never downloaded.
 - License: MIT.
-- Private GitHub repo cel-ian/heatmap (created 2026-12-09) so CI can test Mac/Linux. Stays private until the author says so.
+- GitHub repo cel-ian/heatmap (created 2026-12-09, private so CI could test Mac/Linux). Public since 2026-12-10.
 - Commit email for this repo: GitHub noreply (repo-only setting).
 - Author: Célian Abid (named in LICENSE and README, for the portfolio).
 - Audience: anyone, friends first; must not feel technical. v1 needs Python; v2 = ready-to-run app (Heatmap.exe, Mac app) built by CI.
@@ -85,13 +85,13 @@ The app must guide people itself, interactively, free, simple and professional-l
    tests the keys right away and explains any error in plain words.
 3. Then the author tests the GitHub-style ZIP himself (in his heatmap-test folder), we fix what he finds, then publish.
 
-## Publishing steps (when the author says go)
-1. Settings > General > Danger zone > Change visibility > Public (same repo: history checked clean 2026-12-09).
-2. The author clicks; Claude guides.
-3. Settings > Pages: Deploy from a branch, `main`, folder `/docs`. Demo: https://cel-ian.github.io/heatmap/
-4. Settings > Code security: turn on Dependabot alerts, secret scanning + push protection,
+## Publishing steps (done 2026-12-10)
+- [x] 1. Settings > General > Danger zone > Change visibility > Public (same repo: history checked clean 2026-12-09).
+- [x] 2. The author clicks; Claude guides.
+- [x] 3. Settings > Pages: Deploy from a branch, `main`, folder `/docs`. Demo live: https://cel-ian.github.io/heatmap/
+- [x] 4. Settings > Code security: Dependabot alerts (+ dependency graph), secret scanning + push protection,
    private vulnerability reporting.
-5. Settings > Rules: protect `main` against force-push and deletion.
-6. About box: description, topics (heatmap, strava, garmin, running, cycling, leaflet, python), demo link.
-7. Check the Actions tab: the tests must be green on Windows, macOS and Linux.
-8. Close Dependabot PRs #1 and #2 (already done by hand: actions v7).
+- [x] 5. Settings > Rules: ruleset "protect main" (active, default branch): no force-push, no deletion.
+- [x] 6. About box: description, topics (heatmap, strava, garmin, running, cycling, leaflet, python), demo link.
+- [x] 7. Check the Actions tab: run #19 on 9d5f7f7 green on Windows, macOS and Linux.
+- [x] 8. Close Dependabot PRs #1 and #2 (already done by hand: actions v7).
