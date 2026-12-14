@@ -111,3 +111,14 @@ The app must guide people itself, interactively, free, simple and professional-l
    `/oauth/deauthorize` retires 2027-06-01 (we already use `/oauth/revoke`).
 5. Watch the repo: CodeQL and Dependabot alerts, issues and pull requests from users (no promise of support).
 6. Later, only if needed: signed Mac app (Apple Developer, 99 $/yr) to remove the "Open Anyway" step.
+
+## Setup page, one question per screen (2026-12-10, branch `setup-steps`)
+- [x] Screens: apps -> sports -> activities without GPS -> hourly update -> Strava (only if picked) -> add files + map.
+  Big tiles, progress bar, Back, "Continue" (no "Save": answers are stored after the last question).
+  Yes/no questions move on by themselves. First time: nothing pre-picked. Tested in the browser (files path and Strava screen).
+- [x] Records: click a distance to unfold its progression chart under the row (1 point per run, line breaks after
+  1 month without one, fastest at the top, 3 months / 6 months / 1 year / 5 years / Max; record-at-the-time dots in orange).
+  Replaces the separate Progress card. Checked on the demo (5 km Max, 10 km 1 year); docs/ demo rebuilt.
+- Fixed on `setup-steps-fixes`: Windows now reserves the setup port exclusively, so a second launch opens the existing
+  setup page; an app launched from Windows' temporary ZIP folder shows an unzip warning and does not schedule an hourly
+  task. README now tells Windows users to extract the ZIP first.

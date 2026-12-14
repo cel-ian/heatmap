@@ -14,6 +14,38 @@ import heatmap, strava_sync, welcome  # noqa: E402
 SECRET = "ab" * 20   # a made-up Client Secret in the right format (40 hex characters)
 
 
+class SetupServer(unittest.TestCase):
+    def test_only_one_setup_server_can_bind_a_port(self):
+        first = welcome.SetupHTTPServer(("localhost", 0), welcome.Handler)
+        try:
+            with self.assertRaises(OSError):
+                welcome.SetupHTTPServer(first.server_address, welcome.Handler)
+        finally:
+            first.server_close()
+
+    def test_busy_port_reopens_existing_setup_page(self):
+        with mock.patch.object(welcome, "SetupHTTPServer", side_effect=OSError("port busy")), \
+                mock.patch.object(welcome.webbrowser, "open") as open_browser, \
+                mock.patch.dict(os.environ, {"HEATMAP_NO_OPEN": ""}), \
+                mock.patch("builtins.print"):
+            welcome.run()
+        open_browser.assert_called_once_with(welcome.BASE)
+
+    def test_windows_zip_warning_disables_hourly_schedule(self):
+        status = {"log": []}
+        with mock.patch.object(heatmap, "load_config", return_value={}), \
+                mock.patch.object(heatmap, "save_config"), \
+                mock.patch.object(welcome, "STATUS", status), \
+                mock.patch.object(welcome.app_paths, "install_warning", return_value=welcome.app_paths.WINDOWS_INSTALL_WARNING), \
+                mock.patch.object(strava_sync, "schedule") as schedule, \
+                mock.patch.object(strava_sync, "unschedule") as unschedule:
+            result = welcome.save({"sources": [], "sports": ["Run"], "hourly": True})
+        self.assertEqual(result, {"next": "/?step=done"})
+        schedule.assert_not_called()
+        unschedule.assert_not_called()
+        self.assertIn(welcome.app_paths.WINDOWS_INSTALL_WARNING, status["log"][0])
+
+
 class WelcomePage(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.mkdtemp()

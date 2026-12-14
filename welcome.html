@@ -17,8 +17,33 @@
   .install-warning { border: 1px solid #9a5d19; background: #2a1d10; color: #ffd08a; border-radius: 6px; padding: 10px 12px; margin: 12px 0; }
   h2 { font-size: 15px; font-weight: 600; margin: 0 0 2px; }
   .sub { color: var(--dim); margin: 0 0 12px; font-size: 13.5px; }
-  .step { display: none; border-top: 1px solid var(--line); padding: 22px 0 6px; margin-top: 18px; }
-  .step.show { display: block; }
+  .step { display: none; padding: 8px 0 6px; margin-top: 10px; }
+  .step.show { display: block; animation: in .25s ease-out; }
+  @keyframes in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+  .step > h2 { font-size: 22px; margin: 6px 0 4px; }
+  /* progress through the steps */
+  .progress { display: flex; align-items: center; gap: 12px; margin: 22px 0 4px; }
+  .progress .track { flex: 1; height: 4px; background: #2a2a2a; border-radius: 2px; overflow: hidden; }
+  .progress .track i { display: block; height: 100%; background: var(--o); transition: width .3s; }
+  /* big choices to click */
+  .tiles { display: grid; gap: 10px; margin-top: 14px; }
+  .tiles.two { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
+  .tiles.three { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); }
+  .tile { display: flex; gap: 12px; align-items: flex-start; padding: 14px 16px; border: 1.5px solid #333; border-radius: 10px;
+          background: #1b1b1b; cursor: pointer; user-select: none; transition: border-color .15s, background .15s; }
+  .tile:hover { border-color: #5a5a5a; background: #202020; }
+  .tile input { position: absolute; opacity: 0; pointer-events: none; }
+  .tile .ic { font-size: 22px; line-height: 1; flex: none; margin-top: 1px; }
+  .tile b { display: block; font-weight: 600; font-size: 15px; }
+  .tile small { display: block; color: var(--dim); font-size: 13px; margin-top: 2px; }
+  .tile .tick { margin-left: auto; flex: none; width: 20px; height: 20px; border-radius: 50%; border: 1.5px solid #555;
+                display: grid; place-items: center; font-size: 12px; color: transparent; }
+  .tile:has(input:checked) { border-color: var(--o); background: #23180f; }
+  .tile:has(input:checked) .tick { background: var(--o); border-color: var(--o); color: #fff; }
+  .tile:has(input:focus-visible) { outline: 2px solid var(--o); outline-offset: 2px; }
+  .nav { display: flex; gap: 10px; align-items: center; margin-top: 24px; }
+  .nav .main { min-width: 150px; font-size: 15px; padding: 11px 24px; }
+  .nav .spacer { flex: 1; }
   .list { display: grid; gap: 2px; }
   .list.cols { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); }
   label.opt { display: flex; gap: 10px; align-items: flex-start; padding: 7px 8px; margin: 0 -8px; border-radius: 6px; cursor: pointer; user-select: none; }
@@ -84,44 +109,58 @@
 <body>
 <main>
   <header><img src="/app-logo.svg" alt=""><h1 id="title">Set up your heatmap</h1></header>
-  <p class="intro">Pick where your activities come from. Everything stays on this computer: there's no account, and the
+  <p class="intro">A few quick questions and your map is ready. Everything stays on this computer: there's no account, and the
     only thing that goes online is the connection to Strava, if you use it.</p>
   <div id="installWarning" class="install-warning" role="alert" hidden></div>
+  <div class="progress" id="progress"><span class="muted" id="stepLabel"></span><span class="track"><i id="stepBar"></i></span></div>
 
-  <section class="step show" id="s-apps">
-    <h2>Where your activities are</h2>
-    <p class="sub">Tick every app you've recorded with. You'll add the export files right after saving.</p>
-    <div class="list" id="apps"></div>
+  <section class="step" id="s-apps">
+    <h2>Where do you record your activities?</h2>
+    <p class="sub">Pick every app you use. You can pick several.</p>
+    <div class="tiles" id="apps"></div>
   </section>
 
-  <section class="step show" id="s-sports">
-    <h2>Sports</h2>
-    <p class="sub">The others stay off the map and out of the stats. You can change this later.</p>
-    <div class="list cols" id="sports"></div>
+  <section class="step" id="s-sports">
+    <h2>Which sports do you do?</h2>
+    <p class="sub">Only these go on your map and in your stats. You can change this later.</p>
+    <div class="tiles three" id="sports"></div>
   </section>
 
-  <section class="step show" id="s-gps">
-    <h2>Activities without a GPS track</h2>
+  <section class="step" id="s-gps">
+    <h2>Count activities without GPS?</h2>
     <p class="sub">Treadmill runs, indoor rides, pool swims, gym sessions, anything typed in by hand.</p>
-    <div class="choice">
-      <label class="opt"><input type="radio" name="nogps" value="1"><span>Count them<small>In the calendar, totals and year in review. They just have no line on the map.</small></span></label>
-      <label class="opt"><input type="radio" name="nogps" value="0"><span>Leave them out</span></label>
+    <div class="tiles two">
+      <label class="tile"><input type="radio" name="nogps" value="1"><span class="ic">✅</span>
+        <span><b>Yes, count them</b><small>In the calendar, totals and year in review. They just have no line on the map.</small></span></label>
+      <label class="tile"><input type="radio" name="nogps" value="0"><span class="ic">🗺️</span>
+        <span><b>No, only GPS activities</b><small>Only what has a route on the map.</small></span></label>
+    </div>
+  </section>
+
+  <section class="step" id="s-hourly">
+    <h2>Keep your map up to date?</h2>
+    <p class="sub">While this computer is on, the map picks up new Strava activities and files you add.</p>
+    <div class="tiles two">
+      <label class="tile"><input type="radio" name="hourly" value="1"><span class="ic">🔄</span>
+        <span><b>Yes, every hour</b><small>Quietly in the background. Nothing to do.</small></span></label>
+      <label class="tile"><input type="radio" name="hourly" value="0"><span class="ic">✋</span>
+        <span><b>No, I'll update it myself</b><small>Open the setup again when you want a fresh map.</small></span></label>
     </div>
   </section>
 
   <section class="step" id="s-strava">
-    <h2>Strava connection</h2>
+    <h2>Connect Strava</h2>
     <div id="stravaDone" class="ok" style="display:none">Strava is connected. <button id="reconnect" style="margin-left:8px">Connect again</button></div>
     <div id="wizard">
-      <div class="wzhead"><span class="muted" id="wzLabel">Step 1 of 4</span><span class="dots" id="wzDots"><i></i><i></i><i></i><i></i></span></div>
+      <div class="wzhead"><span class="muted" id="wzLabel">Strava: part 1 of 4</span><span class="dots" id="wzDots"><i></i><i></i><i></i><i></i></span></div>
 
       <!-- 0: why -->
       <div class="wz" data-i="0">
         <h3>Create your own Strava key</h3>
         <p class="how">Strava only lets an app like this read your activities through a key you create on your own account.
           It takes about two minutes, and you only do it once.</p>
-        <p class="how">Strava asks for a paid subscription for this since June 2026. Without one, untick Strava above and use the
-          Strava export: same activities, but you add a new export yourself when you want the map updated.</p>
+        <p class="how">Strava asks for a paid subscription for this since June 2026. Without one, use the
+          Strava export instead: same activities, but you add a new export yourself when you want the map updated.</p>
         <div class="row"><button class="next" data-go="1">Start</button>
           <button class="link" data-go="2" id="haveApp">I already have a Strava API app</button>
           <button class="link" id="useExport">Use the export instead</button></div>
@@ -213,7 +252,7 @@
       <!-- 3: authorize -->
       <div class="wz" data-i="3" hidden>
         <h3><span class="ok">✓</span> Your keys work</h3>
-        <p class="how">Last step: click <b>Save and connect</b> at the bottom of this page. Strava opens and asks you to
+        <p class="how">Last step: click <b>Continue to Strava</b> below. Strava opens and asks you to
           <b>Authorize</b> read-only access to your activities. Then you come back here by yourself.</p>
         <p class="muted">You can revoke this access any time in Strava &gt; Settings &gt; My Apps.
           If Strava says “redirect_uri invalid”, the Authorization Callback Domain isn't <code>localhost</code>: change it on Strava's API page (Edit), then try again.</p>
@@ -223,21 +262,14 @@
     </div>
     <label class="opt" id="privateRow" style="margin-top:10px"><input type="checkbox" id="private">
       <span>Include activities set to “Only You”<small>Your private activities are yours too: they stay on this computer like the rest.</small></span></label>
-    <label class="opt" id="privateRow" style="margin-top:10px"><input type="checkbox" id="private">
-      <span>Include activities set to “Only You”<small>They stay on this computer like the rest.</small></span></label>
   </section>
 
-  <section class="step show" id="s-hourly">
-    <h2>Updates</h2>
-    <label class="opt"><input type="checkbox" id="hourly">
-      <span>Update the map every hour in the background<small>Picks up new Strava activities and any file you add to the folders, while this computer is on.</small></span></label>
-  </section>
-
-  <div class="row" style="margin-top:22px"><button class="main" id="save">Save</button><span class="muted" id="saveNote"></span></div>
-  <div class="err" id="err"></div>
+  <div class="nav" id="nav"><button class="link" id="prev">← Back</button><span class="spacer"></span>
+    <span class="muted" id="saveNote"></span><button class="main" id="next">Continue</button></div>
+  <div class="err" id="err" role="alert"></div>
 
   <section class="step" id="s-done">
-    <h2 id="doneTitle">Saved</h2>
+    <h2 id="doneTitle">Your map</h2>
     <p class="ok" id="stravaOk" style="display:none">Strava is connected.</p>
     <div id="notes" class="muted"></div>
     <div id="exports"></div>
@@ -275,22 +307,56 @@ const DROP = {
   files: ['Drop .gpx, .tcx or .fit files here', '.gpx,.tcx,.fit,.gz', false],
 };
 
+const ICON = { strava: '🟧', strava_export: '📦', garmin: '⌚', apple: '🍎', samsung: '📱', files: '📄',
+               Run: '🏃', Ride: '🚴', Hike: '🥾', Ski: '⛷️', Swim: '🏊', Other: '🏋️' };
+const tile = (type, name, value, on, icon, title, note) =>
+  `<label class="tile"><input type="${type}" name="${name}" value="${value}" ${on ? 'checked' : ''}><span class="ic">${icon || '•'}</span>
+   <span><b>${esc(title)}</b>${note ? `<small>${esc(note)}</small>` : ''}</span><span class="tick">✓</span></label>`;
+
 function checked(name) { return [...document.querySelectorAll(`input[name=${name}]:checked`)].map(i => i.value); }
+const needKeys = () => checked('app').includes('strava') && !S.strava_connected;
+
+// One question per screen. The Strava screen only shows up if Strava was picked.
+let at = 0;
+const screens = () => ['s-apps', 's-sports', 's-gps', 's-hourly'].concat(checked('app').includes('strava') ? ['s-strava'] : []);
+function ready() {   // can this screen move on?
+  const id = screens()[at];
+  if (id === 's-apps') return checked('app').length > 0;
+  if (id === 's-sports') return checked('sport').length > 0;
+  if (id === 's-gps') return checked('nogps').length > 0;
+  if (id === 's-hourly') return checked('hourly').length > 0;
+  if (id === 's-strava') return !needKeys() || keysOk;
+  return true;
+}
+function show(i) {
+  const list = screens();
+  at = Math.max(0, Math.min(i, list.length - 1));
+  document.querySelectorAll('.step').forEach(s => s.classList.toggle('show', s.id === list[at]));
+  $('err').textContent = '';
+  $('stepLabel').textContent = `Step ${at + 1} of ${list.length + 1}`;   // + the last screen: adding files and the map
+  $('stepBar').style.width = ((at + 1) / (list.length + 1) * 100) + '%';
+  $('prev').style.visibility = at ? '' : 'hidden';
+  refresh();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
 function refresh() {
-  const strava = checked('app').includes('strava');
-  $('s-strava').classList.toggle('show', strava);
-  $('save').textContent = strava && !S.strava_connected ? 'Save and connect Strava' : 'Save';
+  const last = at === screens().length - 1, strava = screens()[at] === 's-strava';
+  $('next').textContent = last && needKeys() ? 'Continue to Strava' : 'Continue';
+  $('next').disabled = !ready();
+  // in the Strava wizard, its own buttons lead; Continue only shows once the keys work (or Strava is already connected)
+  $('next').style.display = strava && needKeys() && !keysOk ? 'none' : '';
   $('stravaDone').style.display = S.strava_connected ? '' : 'none';
   $('wizard').style.display = S.strava_connected ? 'none' : '';
   $('privateRow').style.display = S.strava_connected || wz === 3 ? '' : 'none';
 }
-const needKeys = () => checked('app').includes('strava') && !S.strava_connected;
+$('prev').onclick = () => show(at - 1);
+$('next').onclick = () => at < screens().length - 1 ? show(at + 1) : save();
 
 // Strava wizard: one small step per screen
 function wizard(i) {
   wz = i; $('err').textContent = '';
   document.querySelectorAll('.wz').forEach(p => p.hidden = +p.dataset.i !== i);
-  $('wzLabel').textContent = `Step ${i + 1} of 4`;
+  $('wzLabel').textContent = `Strava: part ${i + 1} of 4`;
   [...$('wzDots').children].forEach((d, n) => d.classList.toggle('on', n <= i));
   refresh();
 }
@@ -332,22 +398,30 @@ async function load() {
   if (S.install_warning) { $('installWarning').textContent = S.install_warning; $('installWarning').hidden = false; }
   if (!S.first_time) $('title').textContent = 'Heatmap settings';
   $('apps').innerHTML = Object.entries(S.apps).map(([k, a]) =>
-    `<label class="opt"><input type="checkbox" name="app" value="${k}" ${S.sources.includes(k) ? 'checked' : ''}>
-     <span>${esc(a.name)}<small>${esc(NOTE[k] || '')}</small></span></label>`).join('');
+    tile('checkbox', 'app', k, S.sources.includes(k), ICON[k], a.name, NOTE[k])).join('');
+  // first time: nothing picked, the person chooses; afterwards: their saved choices
   $('sports').innerHTML = Object.entries(S.sport_names).map(([k, n]) =>
-    `<label class="opt"><input type="checkbox" name="sport" value="${k}" ${S.sports.includes(k) ? 'checked' : ''}><span>${esc(n)}</span></label>`).join('');
-  document.querySelector(`input[name=nogps][value="${S.no_gps ? 1 : 0}"]`).checked = true;
-  $('private').checked = S.strava_private; $('hourly').checked = S.hourly;
+    tile('checkbox', 'sport', k, !S.first_time && S.sports.includes(k), ICON[k], n)).join('');
+  if (!S.first_time) {
+    document.querySelector(`input[name=nogps][value="${S.no_gps ? 1 : 0}"]`).checked = true;
+    document.querySelector(`input[name=hourly][value="${S.hourly ? 1 : 0}"]`).checked = true;
+  }
+  $('private').checked = S.strava_private;
+  document.querySelectorAll('input[name=app], input[name=sport]').forEach(i => i.onchange = refresh);
+  // a yes/no question moves on by itself once answered
+  document.querySelectorAll('input[name=nogps], input[name=hourly]').forEach(i => i.onchange = () => {
+    refresh(); setTimeout(() => at < screens().length - 1 ? show(at + 1) : save(), 280);
+  });
   $('cid').value = S.client_id; if (S.has_secret) $('secret').placeholder = 'Saved (leave empty to keep it)';
   $('fields').innerHTML = S.api_fields.map((f, n) => `<div class="field"><div><div class="lbl"><span class="badge">${n + 1}</span>${esc(f.label)}</div>
       <div class="val">${esc(f.value)}</div></div>${f.copy ? `<button class="copy" data-copy="${esc(f.value)}" aria-label="Copy ${esc(f.value)}">Copy</button>` : ''}
       ${f.hint ? `<small>${esc(f.hint)}</small>` : ''}</div>`).join('');
   document.querySelectorAll('[data-copy]').forEach(b => b.onclick = () => copy(b.dataset.copy, b));
-  document.querySelectorAll('input[name=app]').forEach(i => i.onchange = refresh);
   hints();
   // keys already saved (settings, or back from Strava with an error): start at the keys screen
-  if (params.get('step') === 'strava' && params.get('error')) { keysOk = true; wizard(3); $('authErr').textContent = params.get('error'); $('s-strava').scrollIntoView(); }
-  else wizard(S.client_id && S.has_secret ? 2 : 0);
+  if (params.get('step') === 'strava' && params.get('error')) {
+    keysOk = true; wizard(3); $('authErr').textContent = params.get('error'); show(screens().indexOf('s-strava'));
+  } else { wizard(S.client_id && S.has_secret ? 2 : 0); show(0); }
   if (params.get('error') && params.get('step') !== 'strava') $('err').textContent = params.get('error');
   if (params.get('step') === 'done') done();
 }
@@ -355,38 +429,34 @@ async function load() {
 $('useExport').onclick = () => {   // swap the Strava API for the one-off export
   document.querySelector('input[name=app][value=strava]').checked = false;
   document.querySelector('input[name=app][value=strava_export]').checked = true;
-  refresh(); $('s-apps').scrollIntoView({ behavior: 'smooth' });
+  show(screens().length - 1); save();
 };
 $('openApi').onclick = () => api('/api/open', { source: 'strava_api' });
 $('reconnect').onclick = () => { window.reconnect = true; S.strava_connected = false; wizard(S.client_id && S.has_secret ? 2 : 0); };
-$('save').onclick = async () => {
+async function save() {   // after the last question: no Save button, the answers are stored as you continue
   $('err').textContent = '';
-  if (!checked('app').length) { $('err').textContent = 'Pick at least one app.'; return; }
-  if (!checked('sport').length) { $('err').textContent = 'Pick at least one sport.'; return; }
-  if (needKeys() && !keysOk) {
-    $('err').textContent = 'Finish the Strava steps above first' + (wz === 2 ? ': click “Check my keys”.' : '.');
-    $('s-strava').scrollIntoView({ behavior: 'smooth' }); return;
-  }
-  $('save').disabled = true;
+  if (needKeys() && !keysOk) { show(screens().indexOf('s-strava')); return; }
+  $('next').disabled = true; $('saveNote').textContent = 'One moment…';
   const r = await api('/api/save', { sources: checked('app'), sports: checked('sport'), no_gps: checked('nogps')[0] === '1',
-    strava_private: $('private').checked, hourly: $('hourly').checked, client_id: $('cid').value, client_secret: $('secret').value,
-    reconnect: !!window.reconnect }).catch(() => ({ error: 'The setup window was closed. Run python heatmap.py setup again.' }));
-  $('save').disabled = false;
+    strava_private: $('private').checked, hourly: checked('hourly')[0] === '1', client_id: $('cid').value, client_secret: $('secret').value,
+    reconnect: !!window.reconnect }).catch(() => ({ error: 'The setup window was closed. Open Heatmap again.' }));
+  $('next').disabled = false; $('saveNote').textContent = '';
   if (r.error) { $('err').textContent = r.error; return; }
-  if (r.next.startsWith('http')) { $('saveNote').textContent = 'Opening Strava...'; location.href = r.next; }
+  if (r.next.startsWith('http')) { $('saveNote').textContent = 'Opening Strava…'; location.href = r.next; }
   else { history.replaceState(null, '', r.next); done(); }
-};
+}
 
 function done() {
   document.querySelectorAll('.step').forEach(c => c.classList.remove('show'));
-  $('save').parentElement.style.display = 'none';
+  $('nav').style.display = 'none';
+  $('stepLabel').textContent = 'Last step'; $('stepBar').style.width = '100%';
   $('s-done').classList.add('show');
   document.querySelector('.intro').hidden = true;
   $('stravaOk').style.display = params.get('strava') === 'ok' ? '' : 'none';
   $('stravaSlow').style.display = checked('app').includes('strava') ? '' : 'none';
   $('notes').innerHTML = params.getAll('note').map(n => `<p>${esc(n)}</p>`).join('');
   const folders = Object.entries(S.apps).filter(([k, a]) => a.folder && (checked('app').includes(k) || S.sources.includes(k)));
-  $('doneTitle').textContent = folders.length ? 'Add your files' : 'Saved';
+  $('doneTitle').textContent = folders.length ? 'Add your files' : 'Your map';
   $('exports').innerHTML = folders.map(([k, a]) => {
     const [text, accept, dir] = DROP[k] || ['Drop the file here', '', false];
     return `<div class="src" data-src="${k}"><b>${esc(a.name)}</b><p class="how">${esc(a.steps.replace(/ and drop (it|them) in the folder that opens\.?/, '.'))}</p>
