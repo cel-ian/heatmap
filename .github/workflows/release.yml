@@ -89,6 +89,7 @@ jobs:
       - name: Create GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}   # no checkout in this job, so tell gh which repo
         # a tag with a dash (v1.0.0-beta.1) makes a pre-release, for testers, not shown as "Latest"
         run: |
           flags=""
