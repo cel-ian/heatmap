@@ -99,11 +99,13 @@ The app must guide people itself, interactively, free, simple and professional-l
 - [x] 8. Close Dependabot PRs #1 and #2 (already done by hand: actions v7).
 - [x] 9. CodeQL default setup on (2026-12-10): scans Python and GitHub Actions on each push and weekly.
 
-## What's left (2026-12-10)
-1. Mac + Windows app (v2): Codex builds it on branch `mac-app` (PyInstaller, GitHub Releases, data outside the app,
-   hourly sync calls the app). Then Claude reviews, the tests run, the author tests the Mac build, merge.
-2. A real test on a Mac: `setup.command` and the new app have never run on a real Mac (only CI).
-   Ask a friend with a Mac; check the "Open Anyway" step and the hourly sync.
+## What's left (2026-12-15)
+Done and live: Mac + Windows app built by CI (PR #3), step-by-step setup page, records progression chart and
+Windows fixes (PR #4). Demo checked online on 2026-12-15.
+1. A real test on a Mac (blocks the release): the app has never run on a real Mac (only CI).
+   Ask a friend with a Mac; check the "Open Anyway" step, the setup page and the hourly sync.
+2. Release v1.0.0 after that test: tag `v1.0.0` on `main`; the release workflow builds the 3 ZIPs and the
+   Releases page. Until then the README's Releases link shows an empty page.
 3. Still not verified with a real account or file (see "Not verified yet"): full Garmin bulk export,
    recent Apple Health export, Strava `/oauth/revoke`, correct-key check, CSV languages other than EN/FR,
    what Strava answers after a subscription ends, a real drag and drop from Explorer/Finder.
@@ -112,13 +114,13 @@ The app must guide people itself, interactively, free, simple and professional-l
 5. Watch the repo: CodeQL and Dependabot alerts, issues and pull requests from users (no promise of support).
 6. Later, only if needed: signed Mac app (Apple Developer, 99 $/yr) to remove the "Open Anyway" step.
 
-## Setup page, one question per screen (2026-12-10, branch `setup-steps`)
+## Setup page, one question per screen (2026-12-10, merged in PR #4)
 - [x] Screens: apps -> sports -> activities without GPS -> hourly update -> Strava (only if picked) -> add files + map.
   Big tiles, progress bar, Back, "Continue" (no "Save": answers are stored after the last question).
   Yes/no questions move on by themselves. First time: nothing pre-picked. Tested in the browser (files path and Strava screen).
 - [x] Records: click a distance to unfold its progression chart under the row (1 point per run, line breaks after
   1 month without one, fastest at the top, 3 months / 6 months / 1 year / 5 years / Max; record-at-the-time dots in orange).
   Replaces the separate Progress card. Checked on the demo (5 km Max, 10 km 1 year); docs/ demo rebuilt.
-- Fixed on `setup-steps-fixes`: Windows now reserves the setup port exclusively, so a second launch opens the existing
+- [x] Windows fixes (merged in PR #4): Windows now reserves the setup port exclusively, so a second launch opens the existing
   setup page; an app launched from Windows' temporary ZIP folder shows an unzip warning and does not schedule an hourly
   task. README now tells Windows users to extract the ZIP first.
