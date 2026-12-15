@@ -56,7 +56,10 @@ def read_env():
 
 
 def write_env(env):
-    with open(ENV, "w", encoding="utf-8") as f:
+    # only this user may read the keys (0600 on Mac/Linux; on Windows the data folder is already per-user)
+    fd = os.open(ENV, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    if hasattr(os, "fchmod"): os.fchmod(fd, 0o600)   # also tighten a file made by an older version
+    with open(fd, "w", encoding="utf-8") as f:
         f.write("# Strava API secrets. Local only, never share or upload.\n")
         for k, v in env.items(): f.write(f"{k}={v}\n")
 
