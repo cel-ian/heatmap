@@ -98,6 +98,7 @@ The app must guide people itself, interactively, free, simple and professional-l
 - [x] 7. Check the Actions tab: run #19 on 9d5f7f7 green on Windows, macOS and Linux.
 - [x] 8. Close Dependabot PRs #1 and #2 (already done by hand: actions v7).
 - [x] 9. CodeQL default setup on (2026-12-10): scans Python and GitHub Actions on each push and weekly.
+  Alert #2 (Strava keys stored in clear in .env) dismissed as "Won't fix" on 2026-12-16: by design, local and owner-only.
 
 ## What's left (2026-12-16)
 Done and live: Mac + Windows app built by CI (PR #3), step-by-step setup page, records progression chart and
