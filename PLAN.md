@@ -99,19 +99,23 @@ The app must guide people itself, interactively, free, simple and professional-l
 - [x] 8. Close Dependabot PRs #1 and #2 (already done by hand: actions v7).
 - [x] 9. CodeQL default setup on (2026-12-10): scans Python and GitHub Actions on each push and weekly.
 
-## What's left (2026-12-15)
+## What's left (2026-12-16)
 Done and live: Mac + Windows app built by CI (PR #3), step-by-step setup page, records progression chart and
 Windows fixes (PR #4). Demo checked online on 2026-12-15.
+Beta `v1.0.0-beta.2` published 2026-12-15 as a pre-release with the 3 ZIPs (PR #5 + release job fix b57fddc).
+A tag with a dash (`v1.0.0-beta.N`) makes a pre-release; a plain tag (`v1.0.0`) makes the real release.
 1. A real test on a Mac (blocks the release): the app has never run on a real Mac (only CI).
-   Ask a friend with a Mac; check the "Open Anyway" step, the setup page and the hourly sync.
-2. Release v1.0.0 after that test: tag `v1.0.0` on `main`; the release workflow builds the 3 ZIPs and the
-   Releases page. Until then the README's Releases link shows an empty page.
+   Ask a friend with a Mac (message sent by the author, using the beta on the Releases page);
+   check the "Open Anyway" step, the setup page and the hourly sync.
+2. Release v1.0.0 after that test: fix what the tester found, then tag `v1.0.0` on `main`; the release workflow
+   builds the 3 ZIPs and publishes them as the latest release.
 3. Still not verified with a real account or file (see "Not verified yet"): full Garmin bulk export,
    recent Apple Health export, Strava `/oauth/revoke`, correct-key check, CSV languages other than EN/FR,
    what Strava answers after a subscription ends, a real drag and drop from Explorer/Finder.
 4. Strava's new API address (`api-v3.strava.com`, from 2027-01-04): switch once it is live and documented.
    `/oauth/deauthorize` retires 2027-06-01 (we already use `/oauth/revoke`).
 5. Watch the repo: CodeQL and Dependabot alerts, issues and pull requests from users (no promise of support).
+   Open: CodeQL alert #2 (Strava keys stored in clear in `.env`): on purpose, file is owner-only; the author dismisses it as "Won't fix".
 6. Later, only if needed: signed Mac app (Apple Developer, 99 $/yr) to remove the "Open Anyway" step.
 
 ## Setup page, one question per screen (2026-12-10, merged in PR #4)
