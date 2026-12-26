@@ -317,11 +317,11 @@ def main(data_dir=HERE, out=OUT):
         dist = {10.0: "10K", 5.0: "5K", 21.1: "Half-Marathon", 42.2: "Marathon"}.get(round((man.get("race_km") or {}).get(k) or 0, 1))
         if sec and dist: efforts.setdefault(k, []).append([dist, sec])
     html = open(os.path.join(BUNDLE_DIR, "template.html"), encoding="utf-8").read()
-    html = html.replace("/*DATA*/[]", json.dumps(data, ensure_ascii=False))
-    html = html.replace("/*PINS*/[]", json.dumps(pins, ensure_ascii=False))
-    html = html.replace("/*ACTS*/[]", json.dumps(acts, ensure_ascii=False))
-    html = html.replace("/*EFFORTS*/{}", json.dumps(efforts, ensure_ascii=False))
-    html = html.replace("/*CONFIG*/{}", json.dumps(load_config(HERE), ensure_ascii=False))
+    html = html.replace("/*DATA*/[]", js(data))
+    html = html.replace("/*PINS*/[]", js(pins))
+    html = html.replace("/*ACTS*/[]", js(acts))
+    html = html.replace("/*EFFORTS*/{}", js(efforts))
+    html = html.replace("/*CONFIG*/{}", js(load_config(HERE)))
     html = html.replace("__BUILT__", datetime.now().strftime("%Y-%m-%d %H:%M"))
     open(out, "w", encoding="utf-8").write(html)
     if FROZEN:
@@ -332,6 +332,11 @@ def main(data_dir=HERE, out=OUT):
     if skipped:
         print("Skipped:", *skipped[:20], sep="\n  ")
     print("Open:", out)
+
+
+def js(value):
+    """JSON for the page's <script>: "<" is escaped so a name like "</script>" can't end the script or run code."""
+    return json.dumps(value, ensure_ascii=False).replace("<", "\\u003c")
 
 
 def copy_runtime_assets(out):

@@ -8,9 +8,10 @@ import functools, json, os, xml.etree.ElementTree as ET
 from bisect import bisect_right
 from datetime import datetime, timedelta
 
+import app_paths
 import build_heatmap as b
 
-HERE = os.path.dirname(os.path.abspath(__file__))
+HERE = app_paths.DATA_DIR   # not the code folder: in the packaged app they differ
 
 MAX_SPEED = 10.0   # m/s; Usain Bolt peaks near 12, a 3:00/km runner does 5.6
 # Keep these keys and distances in sync with DIST in template.html.
