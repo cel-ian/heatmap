@@ -16,7 +16,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - runner: macos-15
+          - runner: macos-latest
             artifact: Heatmap-mac-arm64
             os: mac
           - runner: macos-15-intel
