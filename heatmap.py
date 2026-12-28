@@ -287,6 +287,9 @@ def selftest(argv):
         if missing: raise RuntimeError("Missing bundled files: " + ", ".join(missing))
         if FROZEN and os.path.normcase(os.path.abspath(HERE)) != os.path.normcase(os.path.abspath(app_paths.DATA_DIR)):
             raise RuntimeError("App data folder is not in the expected user location")
+        import import_apple_health, import_garmin, import_samsung, import_strava_export
+        for m in (import_apple_health, import_garmin, import_samsung, import_strava_export):
+            if m.HERE != app_paths.DATA_DIR: raise RuntimeError(f"{m.__name__} does not read the app data folder")
         old_open = os.environ.get("HEATMAP_NO_OPEN")
         os.environ["HEATMAP_NO_OPEN"] = "1"
         try:

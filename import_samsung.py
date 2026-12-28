@@ -11,9 +11,10 @@ and after your first Strava activity anything but runs of 3 km+ on days without 
 import csv, glob, json, os, sys
 from datetime import datetime, timedelta
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, HERE)
+import app_paths
 import build_heatmap as b
+
+HERE = app_paths.DATA_DIR
 
 P = "com.samsung.health.exercise."
 SPORT = {"1002": "Run", "11007": "Ride", "13001": "Hike", "14001": "Swim", "16002": "AlpineSki", "16008": "AlpineSki"}
