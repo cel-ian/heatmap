@@ -3,6 +3,8 @@
 
 # Your personal data: never commit
 tracks-*.json
+*.json.bak
+*.tmp
 samsung.json
 import-*.json
 manual-additions.json

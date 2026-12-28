@@ -18,6 +18,7 @@ import glob, gzip, json, os, re, sys, xml.etree.ElementTree as ET
 from datetime import datetime
 
 import app_paths
+from app_paths import load_json
 FROZEN, BUNDLE_DIR, HERE = app_paths.FROZEN, app_paths.BUNDLE_DIR, app_paths.DATA_DIR
 ADD = os.path.join(HERE, "add-tracks")
 OUT = os.path.join(HERE, "heatmap.html")
@@ -219,9 +220,55 @@ def load_config(data_dir):
     for name in ("config.json", "config.example.json"):
         path = os.path.join(data_dir, name)
         if os.path.exists(path):
-            cfg = json.load(open(path, encoding="utf-8"))
+            cfg = load_json(path)
             return {k: v for k, v in cfg.items() if not k.startswith("_")}
     return {}
+
+
+def add_loose_files(folder, data_dir, tracks, meta, efforts):
+    """Add the files of add-tracks/ to tracks, meta and efforts. An activity that is already there stays as it is;
+    a file named like an activity's id gives that activity its GPS line."""
+    import loose_files
+    from datetime import timedelta
+    def span(m):
+        try: t0 = datetime.fromisoformat(m["start"])
+        except ValueError: return None
+        return t0, t0 + timedelta(seconds=m.get("elapsed") or 0), calendar_sport(m["sport"]), bool(m.get("gps"))
+    spans = [x for x in map(span, meta.values()) if x]
+    def known(m, sport_known):
+        a = span(m)
+        for s in spans:
+            both = (min(a[1], s[1]) - max(a[0], s[0])).total_seconds()
+            shortest = min((a[1] - a[0]).total_seconds(), (s[1] - s[0]).total_seconds())
+            if both > 0.5 * max(1, shortest) and (s[2] == a[2] or not sport_known) and (s[3] or not a[3]): return True
+        return False
+    added, same, upgraded, mine, routes = 0, 0, set(), set(), set()
+    found, skipped = loose_files.read_all(folder, data_dir)
+    for key, e in found:
+        gps, name = bool(e["polyline"]), e["name"]
+        if key not in mine and (key in tracks or key in meta):
+            if key in upgraded or not gps: continue
+            old = tracks.get(key) or meta[key]
+            tracks[key] = {"id": key, "name": name or old.get("name") or key, "sport": norm_sport(old.get("sport")),
+                           "date": e["start"][:10] or old.get("date") or old.get("start", "")[:10] or e["date"],
+                           "km": e["track_km"], "polyline": e["polyline"]}
+            if key in meta and not meta[key].get("gps"): meta[key] = dict(meta[key], gps=True)
+            upgraded.add(key); continue
+        m = {"name": name or key, "start": e["start"], "sport": e["sport"], "km": e["km"], "moving": e["secs"],
+             "elapsed": e["secs"], "elev": e["elev"], "hr": e["hr"], "gps": gps, "race": False, "source": "files"}
+        if e["start"] and known(m, e["sport_known"]): same += 1; continue
+        aid, n = key, 2
+        while aid in tracks or aid in meta: aid, n = f"{key}-{n}", n + 1      # same file name in two folders
+        mine.add(key); added += 1
+        if gps:
+            tracks[aid] = {"id": aid, "name": m["name"], "sport": norm_sport(e["sport"]),
+                           "date": e["start"][:10] or e["date"], "km": e["track_km"], "polyline": e["polyline"]}
+        if not e["start"]:                       # no times (a planned route): on the map, not in the calendar
+            if not e["sport_known"]: routes.add(aid)
+            continue
+        meta[aid] = m; spans.append(span(m))
+        if e.get("efforts"): efforts[aid] = e["efforts"]
+    return added, len(upgraded), same, routes, skipped
 
 
 def main(data_dir=HERE, out=OUT):
@@ -236,7 +283,7 @@ def main(data_dir=HERE, out=OUT):
     synced = os.path.join(HERE, "tracks-synced.json")
     n_sync = 0
     if os.path.exists(synced):
-        store = json.load(open(synced, encoding="utf-8"))
+        store = load_json(synced)
         if store.get("all_ids"):  # hide activities deleted on Strava since the export
             alive = set(store["all_ids"])
             tracks = {k: v for k, v in tracks.items() if k in alive}
@@ -248,7 +295,7 @@ def main(data_dir=HERE, out=OUT):
     extra = os.path.join(HERE, "manual-additions.json")
     pins = []
     if os.path.exists(extra):
-        man = json.load(open(extra, encoding="utf-8"))
+        man = load_json(extra)
         for t in man.get("tracks", []):
             tracks.setdefault(str(t["id"]), t)   # a real GPS version always wins
         pins = man.get("pins", [])
@@ -256,53 +303,30 @@ def main(data_dir=HERE, out=OUT):
     samsung = {"meta": {}, "tracks": {}, "efforts": {}}
     for path in [os.path.join(HERE, "samsung.json")] + sorted(glob.glob(os.path.join(HERE, "import-*.json"))):
         if os.path.exists(path):
-            part = json.load(open(path, encoding="utf-8"))
+            try: part = load_json(path)
+            except ValueError as e: print(e); continue          # the next update makes it again from the export
             samsung["meta"].update(part.get("meta") or {}); samsung["tracks"].update(part.get("tracks") or {})
             samsung["efforts"].update(part.get("efforts") or {})
     for k, t in (samsung.get("tracks") or {}).items():
         base += k not in tracks
         tracks.setdefault(k, t)
-    added, upgraded, skipped = 0, 0, []
-    os.makedirs(ADD, exist_ok=True)
-    for path in sorted(glob.glob(os.path.join(ADD, "**", "*"), recursive=True)):
-        if os.path.isdir(path): continue
-        low = path.lower()
-        try:
-            if low.endswith((".fit", ".fit.gz")):
-                res = read_fit(path)
-                if res is None: skipped.append(os.path.basename(path) + " (needs: pip install fitdecode)"); continue
-            elif low.endswith((".gpx", ".tcx", ".gpx.gz", ".tcx.gz")):
-                raw = gzip.open(path).read() if low.endswith(".gz") else open(path, "rb").read()
-                res = read_xml_track(raw.strip())
-            else:
-                continue
-        except Exception as e:
-            skipped.append(f"{os.path.basename(path)} ({e.__class__.__name__})"); continue
-        pts, when, name, sport = res
-        if len(pts) < 2: skipped.append(os.path.basename(path) + " (no GPS)"); continue
-        key = re.split(r"[.]", os.path.basename(path))[0]
-        old = tracks.get(key)
-        tracks[key] = {"id": key, "name": name or (old or {}).get("name") or key,
-                       "sport": (old or {}).get("sport") or norm_sport(sport),
-                       "date": when or (old or {}).get("date") or "", "km": km(pts),
-                       "polyline": encode_polyline(thin(pts))}
-        if old: upgraded += 1
-        else: added += 1
-
-    data = sorted(tracks.values(), key=lambda t: t["date"])
     # Stats for every activity (GPS or not) and efforts from sync or import files.
-    store = json.load(open(synced, encoding="utf-8")) if os.path.exists(synced) else {}
+    store = load_json(synced, {})
     meta = store.get("meta") or {}
     if not meta:   # no sync yet: fall back to what the tracks know
         meta = {str(t["id"]): {"name": t.get("name", ""), "start": t.get("date", ""), "sport": t["sport"], "km": t.get("km", 0),
-                               "moving": 0, "elapsed": 0, "elev": 0, "hr": None, "gps": True} for t in data}
+                               "moving": 0, "elapsed": 0, "elev": 0, "hr": None, "gps": True} for t in tracks.values() if t.get("date")}
     # imported workouts keep their own sport and stats; Strava's win when both exist
     meta = {**meta, **(samsung.get("meta") or {})} if not store.get("meta") else {**(samsung.get("meta") or {}), **meta}
+    os.makedirs(ADD, exist_ok=True)
+    added, upgraded, same, routes, skipped = add_loose_files(ADD, HERE, tracks, meta, samsung["efforts"])
+
+    data = sorted(tracks.values(), key=lambda t: t["date"])
     cfg = load_config(HERE)   # sports and no-GPS choices from the setup
     unwanted = {k for k, v in meta.items() if not wanted(v.get("sport"), v.get("gps", True), cfg)}
     meta = {k: v for k, v in meta.items() if k not in unwanted}
-    data = [t for t in data if str(t["id"]) not in unwanted and (str(t["id"]) in meta or wanted(t["sport"], True, cfg))]
-    man = json.load(open(extra, encoding="utf-8")) if os.path.exists(extra) else {}
+    data = [t for t in data if str(t["id"]) not in unwanted and (str(t["id"]) in meta or str(t["id"]) in routes or wanted(t["sport"], True, cfg))]
+    man = load_json(extra, {})
     dupes = find_duplicates(meta, man.get("keep", []), man.get("hide", []))
     data = [t for t in data if str(t["id"]) not in dupes]
     races = {str(k): v for k, v in (man.get("races") or {}).items()}   # id -> official time (s) or null
@@ -323,12 +347,13 @@ def main(data_dir=HERE, out=OUT):
     html = html.replace("/*EFFORTS*/{}", js(efforts))
     html = html.replace("/*CONFIG*/{}", js(load_config(HERE)))
     html = html.replace("__BUILT__", datetime.now().strftime("%Y-%m-%d %H:%M"))
-    open(out, "w", encoding="utf-8").write(html)
+    app_paths.save_text(out, html)
     if FROZEN:
         copy_runtime_assets(out)
     print(f"Heatmap built: {len(data)} activities ({base} from exports, {n_sync} new from sync, "
           f"{added} new from files, {upgraded} replaced by files). Best efforts for {len(efforts)} runs. "
           f"{len(dupes)} duplicates ignored.")
+    if same: print(f"{same} files left out: these activities are already on the map.")
     if skipped:
         print("Skipped:", *skipped[:20], sep="\n  ")
     print("Open:", out)

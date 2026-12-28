@@ -8,7 +8,7 @@ Writes import-garmin.json, which build_heatmap.py merges with the rest.
 Reads every .fit / .gpx / .tcx in the export (also inside the zips within the zip), plus Garmin's
 activity summaries for activities that have no file. Activities already on Strava are skipped.
 """
-import glob, gzip, io, json, os, re, sys, zipfile
+import glob, gzip, io, json, os, re, sys, zipfile, zlib
 from datetime import datetime, timedelta
 
 import importers_common as c
@@ -21,8 +21,12 @@ def files():
     def walk_zip(z, prefix):
         for n in z.namelist():
             if n.endswith("/") or c.junk(n): continue
-            data = z.read(n)
-            if n.lower().endswith(".zip"): yield from walk_zip(zipfile.ZipFile(io.BytesIO(data)), prefix + n + "/")
+            try:                       # one damaged part must not stop the rest of the export
+                data = z.read(n)
+                inner = zipfile.ZipFile(io.BytesIO(data)) if n.lower().endswith(".zip") else None
+            except (zipfile.BadZipFile, zlib.error, EOFError, OSError) as e:
+                print(f"Skipped {prefix + n}: damaged ({e.__class__.__name__})"); continue
+            if inner: yield from walk_zip(inner, prefix + n + "/")
             else: yield prefix + n, data
     for path in glob.glob(os.path.join(FOLDER, "**", "*"), recursive=True):
         if os.path.isdir(path) or c.junk(path): continue

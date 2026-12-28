@@ -4,7 +4,7 @@ Every importer writes a JSON file {"meta": {...}, "tracks": {...}} that build_he
 merges with the Strava data. Strava always wins: a workout that overlaps a Strava
 activity in time is skipped.
 """
-import functools, json, os, xml.etree.ElementTree as ET
+import functools, os, xml.etree.ElementTree as ET
 from bisect import bisect_right
 from datetime import datetime, timedelta
 
@@ -116,7 +116,7 @@ def guess_sport(pts, secs):
 def strava_spans():
     """(start, end) of every synced Strava activity, to skip workouts that are already there."""
     path = os.path.join(HERE, "tracks-synced.json")
-    meta = (json.load(open(path, encoding="utf-8")).get("meta") or {}) if os.path.exists(path) else {}
+    meta = app_paths.load_json(path, {}).get("meta") or {}
     spans = []
     for v in meta.values():
         try: t0 = datetime.fromisoformat(v["start"][:19])
@@ -161,6 +161,6 @@ def add(out, aid, name, sport, start, km, secs, pts=(), elev=0, hr=None, source=
 
 
 def save(out, filename, label, skipped):
-    json.dump(out, open(os.path.join(HERE, filename), "w", encoding="utf-8"), ensure_ascii=False)
+    app_paths.save_json(os.path.join(HERE, filename), out)
     print(f"{label}: {len(out['meta'])} workouts imported ({len(out['tracks'])} with GPS), "
           f"{skipped} skipped because they are already on Strava.")

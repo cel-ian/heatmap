@@ -1,5 +1,5 @@
 """Shared paths and install-location checks for packaged Heatmap apps."""
-import ntpath, os, sys, tempfile
+import json, ntpath, os, shutil, sys, tempfile, time
 
 FROZEN = bool(getattr(sys, "frozen", False))
 BUNDLE_DIR = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
@@ -14,6 +14,40 @@ else:
     DATA_DIR = os.path.dirname(os.path.abspath(__file__))
 
 os.makedirs(DATA_DIR, exist_ok=True)
+
+
+def save_text(path, text):
+    """Write a file in one go: if the computer stops halfway, the old version is still there, whole."""
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(text); f.flush(); os.fsync(f.fileno())
+    _replace(tmp, path)
+
+
+def _replace(tmp, path):
+    for attempt in range(10):
+        try: return os.replace(tmp, path)
+        except PermissionError:              # Windows: another program is reading the file right now
+            if attempt == 9: raise
+            time.sleep(0.2)
+
+
+def save_json(path, value, backup=False, **options):
+    """backup: also keep a second copy (<path>.bak), for data that can't always be downloaded again."""
+    save_text(path, json.dumps(value, ensure_ascii=False, **options))
+    if backup:
+        shutil.copyfile(path, path + ".bak.tmp"); _replace(path + ".bak.tmp", path + ".bak")
+
+
+def load_json(path, default=None):
+    """Read a JSON file; default when there is none. A damaged file is never taken for an empty one."""
+    if not os.path.exists(path): return default
+    try:
+        with open(path, encoding="utf-8") as f: return json.load(f)
+    except ValueError as e:
+        if os.path.exists(path + ".bak"):
+            with open(path + ".bak", encoding="utf-8") as f: return json.load(f)
+        raise ValueError(f"{os.path.basename(path)} is damaged and was left as it is ({e})") from e
 
 INSTALL_WARNING = "Move Heatmap to Applications, then open it again"
 WINDOWS_INSTALL_WARNING = "Unzip Heatmap to a normal folder, then open it again"

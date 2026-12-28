@@ -130,7 +130,7 @@ def main():
     try: import fitdecode  # noqa: F401
     except ImportError: fitdecode = None
     synced_path = os.path.join(HERE, "tracks-synced.json")
-    store = json.load(open(synced_path, encoding="utf-8")) if os.path.exists(synced_path) else {}
+    store = c.app_paths.load_json(synced_path, {})
     synced, alive = set(store.get("meta") or {}), set(store.get("all_ids") or [])
     # the sync's last full list: an older activity missing from it was deleted on Strava after the export
     last = max((v.get("start", "") for v in (store.get("meta") or {}).values()), default="")
@@ -140,7 +140,7 @@ def main():
     if no_fit: print(f"{len(no_fit)} activities kept without their map line: run `pip install fitdecode`, then update again.")
     if bad: print(f"{len(bad)} activities skipped: their date could not be read.")
     if deleted: print(f"{len(deleted)} activities skipped: deleted on Strava since this export.")
-    json.dump(out, open(os.path.join(HERE, OUT), "w", encoding="utf-8"), ensure_ascii=False)
+    c.app_paths.save_json(os.path.join(HERE, OUT), out)
     print(f"Strava export: {len(out['meta'])} activities imported ({len(out['tracks'])} with GPS), "
           f"{len(skipped)} left to the automatic sync.")
 

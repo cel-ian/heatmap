@@ -46,7 +46,7 @@ def main():
     data = [dict(zip(rows[1], r)) for r in rows[2:]]
 
     synced = os.path.join(HERE, "tracks-synced.json")
-    strava = (json.load(open(synced, encoding="utf-8")).get("meta") or {}) if os.path.exists(synced) else {}
+    strava = app_paths.load_json(synced, {}).get("meta") or {}
     # when you started using Strava: before that, Samsung is the only source
     starts = [v["start"][:19] for v in strava.values() if v.get("start")]
     strava_start = datetime.fromisoformat(min(starts)) if starts else datetime.max
@@ -81,7 +81,7 @@ def main():
             out["tracks"][aid] = {"id": aid, "name": NAME[sport] + " · Samsung", "sport": b.norm_sport(sport),
                                   "date": start.strftime("%Y-%m-%dT%H:%M:%S"), "km": b.km(pts),
                                   "polyline": b.encode_polyline(b.thin(pts))}
-    json.dump(out, open(os.path.join(HERE, "samsung.json"), "w", encoding="utf-8"), ensure_ascii=False)
+    app_paths.save_json(os.path.join(HERE, "samsung.json"), out)
     m = out["meta"].values()
     print(f"Samsung: {len(m)} workouts imported ({len(out['tracks'])} with GPS), "
           f"{skipped} skipped because they are already on Strava.")
