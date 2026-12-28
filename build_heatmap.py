@@ -162,7 +162,7 @@ def find_duplicates(meta, keep=(), hide=()):
     Overlapping activities of the same kind form a group, then:
     - no-GPS copies go when a GPS one exists;
     - a recording that contains others: kept if you named it, dropped (pieces kept) if it has a default name;
-    - two copies of the same run, both named: the faster pace wins; none named: the longest wins.
+    - two copies of the same run: Strava's wins over another app's; both from Strava and named: the faster pace wins; none named: the longest wins.
     manual-additions.json "keep" / "hide" lists override the rule."""
     from datetime import datetime, timedelta
     kind = lambda a: calendar_sport(a["sport"])
@@ -193,6 +193,7 @@ def find_duplicates(meta, keep=(), hide=()):
             hidden |= {x[0] for x in g if not x[1].get("gps")}
             g = [x for x in g if x[1].get("gps")]
         named = lambda x: not GENERIC.match(x[1].get("name", "").strip())
+        strava = lambda x: x[1].get("source") in (None, "", "strava-export")
         dur = lambda x: (x[3] - x[2]).total_seconds()
         pace = lambda x: x[1]["moving"] / x[1]["km"] if x[1].get("km") and x[1].get("moving") else 1e9
         g.sort(key=dur, reverse=True)
@@ -203,7 +204,8 @@ def find_duplicates(meta, keep=(), hide=()):
             k = inside[0]
             same_run = dur(x) > 0.8 * dur(k)          # near-identical span = a second copy, not a piece
             if same_run:
-                if named(x) and named(k): better = x if pace(x) < pace(k) else k
+                if strava(x) != strava(k): better = x if strava(x) else k     # Strava has your titles and races
+                elif named(x) and named(k): better = x if pace(x) < pace(k) else k
                 elif named(x) != named(k): better = x if named(x) else k
                 else: better = k
                 if better is x: kept.remove(k); hidden.add(k[0]); kept.append(x)

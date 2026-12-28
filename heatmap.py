@@ -243,7 +243,7 @@ def disconnect():
     print(PRIVACY)
     strava_sync.unschedule()
     strava_sync.disconnect()
-    data = [p for p in glob.glob(os.path.join(HERE, "*")) if os.path.basename(p) in (
+    data = [p for p in glob.glob(os.path.join(HERE, "*")) + glob.glob(os.path.join(HERE, ".import-state.json*")) if os.path.basename(p) in (
         "heatmap.html", "sync.log", "samsung.json", "manual-additions.json", "config.json", ".import-state.json")
         or os.path.basename(p).startswith(("tracks-", "import-")) and p.endswith((".json", ".bak", ".tmp"))]
     data += [os.path.join(HERE, s["folder"]) for s in SOURCES.values() if "folder" in s and os.path.isdir(os.path.join(HERE, s["folder"]))]

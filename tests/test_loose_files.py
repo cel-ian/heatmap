@@ -100,6 +100,26 @@ class LooseFiles(Base):
         os.remove(path); self.assertEqual(self.build()[0], {})
 
 
+class SameRunFromTwoApps(unittest.TestCase):
+    def test_strava_wins(self):
+        run = lambda name, km, source: {"name": name, "start": "2026-11-05T09:00:00", "sport": "Run", "km": km, "moving": 2388,
+                                        "elapsed": 2388, "gps": True, "source": source}
+        for source in ("strava-export", None):
+            self.assertEqual(b.find_duplicates({"s": run("Morning Run", 6.6, source), "g": run("City loop", 6.64, "garmin")}), {"g"})
+
+
+class Disconnect(Base):
+    def test_delete_all_leaves_nothing(self):
+        import strava_sync
+        for n in ("tracks-synced.json", "tracks-synced.json.bak", "tracks-files-cache.json", "import-garmin.json", ".import-state.json",
+                  "config.json", "heatmap.html"): self.put(n, "{}")
+        with mock.patch.object(heatmap, "HERE", self.dir), mock.patch.object(heatmap, "PREVIOUS", os.path.join(self.dir, "previous")), \
+                mock.patch.object(heatmap, "ask", return_value=True), mock.patch.object(strava_sync, "unschedule"), \
+                mock.patch.object(strava_sync, "disconnect"), contextlib.redirect_stdout(io.StringIO()):
+            heatmap.disconnect()
+        self.assertEqual(os.listdir(self.dir), [])
+
+
 class DamagedFiles(Base):
     def test_one_bad_zip_inside_a_garmin_export(self):
         inner = io.BytesIO()
