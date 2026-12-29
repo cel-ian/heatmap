@@ -1,0 +1,16 @@
+# Shown in Windows under Heatmap.exe > Properties > Details (read by PyInstaller, see release.yml).
+VSVersionInfo(
+  ffi=FixedFileInfo(filevers=(1, 0, 0, 0), prodvers=(1, 0, 0, 0)),
+  kids=[
+    StringFileInfo([StringTable('040904B0', [
+      StringStruct('CompanyName', 'Celian Abid'),
+      StringStruct('FileDescription', 'Heatmap: a private map of your activities'),
+      StringStruct('FileVersion', '1.0.0'),
+      StringStruct('InternalName', 'Heatmap'),
+      StringStruct('LegalCopyright', 'MIT License, https://github.com/cel-ian/heatmap'),
+      StringStruct('OriginalFilename', 'Heatmap.exe'),
+      StringStruct('ProductName', 'Heatmap'),
+      StringStruct('ProductVersion', '1.0.0')])]),
+    VarFileInfo([VarStruct('Translation', [1033, 1200])])
+  ]
+)
