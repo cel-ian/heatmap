@@ -8,7 +8,7 @@ Writes import-garmin.json, which build_heatmap.py merges with the rest.
 Reads every .fit / .gpx / .tcx in the export (also inside the zips within the zip), plus Garmin's
 activity summaries for activities that have no file. Activities already on Strava are skipped.
 """
-import glob, gzip, io, json, os, re, sys, zipfile
+import glob, gzip, io, json, os, re, sys, zipfile, zlib
 from datetime import datetime, timedelta
 
 import importers_common as c
@@ -21,8 +21,12 @@ def files():
     def walk_zip(z, prefix):
         for n in z.namelist():
             if n.endswith("/") or c.junk(n): continue
-            data = z.read(n)
-            if n.lower().endswith(".zip"): yield from walk_zip(zipfile.ZipFile(io.BytesIO(data)), prefix + n + "/")
+            try:                       # one damaged part must not stop the rest of the export
+                data = z.read(n)
+                inner = zipfile.ZipFile(io.BytesIO(data)) if n.lower().endswith(".zip") else None
+            except (zipfile.BadZipFile, zlib.error, EOFError, OSError) as e:
+                print(f"Skipped {prefix + n}: damaged ({e.__class__.__name__})"); continue
+            if inner: yield from walk_zip(inner, prefix + n + "/")
             else: yield prefix + n, data
     for path in glob.glob(os.path.join(FOLDER, "**", "*"), recursive=True):
         if os.path.isdir(path) or c.junk(path): continue
@@ -52,7 +56,7 @@ def read_fit(data):
                 sessions.append({"sport": str(val("sport") or ""), "start": val("start_time"),
                                  "km": (val("total_distance") or 0) / 1000, "secs": val("total_timer_time") or 0,
                                  "elapsed": val("total_elapsed_time") or val("total_timer_time") or 0,
-                                 "elev": val("total_ascent") or 0, "hr": val("avg_heart_rate"),
+                                 "elev": val("total_ascent") or 0,
                                  "virtual": any(x in str(val("sub_sport") or "").lower() for x in ("virtual", "indoor", "treadmill"))})
             elif fm.name == "activity" and val("local_timestamp") and val("timestamp"):
                 lt, ts = val("local_timestamp"), val("timestamp")    # local time - UTC = time zone offset
@@ -140,7 +144,7 @@ def main():
             n += 1
             sport = info["sport"].replace("_", " ").title().replace(" ", "")
             c.add(out, f"garmin-{info['start']:%Y%m%d%H%M%S}-{n}", info.get("name") or f"{sport} · Garmin", sport,
-                  info["start"], info["km"], info["secs"], info["pts"], info.get("elev"), info.get("hr"), "garmin",
+                  info["start"], info["km"], info["secs"], info["pts"], info.get("elev"), "garmin",
                   info.get("samples"))
             done.append((info["utc"], info["utc"] + timedelta(seconds=info["secs"] or 1)))
     # activities without a file (e.g. treadmill, manual entries): Garmin's summary list, no GPS
@@ -160,7 +164,7 @@ def main():
             n += 1
             sport = typ.replace("_", " ").title().replace(" ", "")
             c.add(out, f"garmin-{start:%Y%m%d%H%M%S}-{n}", a.get("name") or f"{sport} · Garmin", sport, start,
-                  (a.get("distance") or 0) / 100000, secs, (), (a.get("elevationGain") or 0) / 100, a.get("avgHr"), "garmin")
+                  (a.get("distance") or 0) / 100000, secs, (), (a.get("elevationGain") or 0) / 100, "garmin")
     if no_fit: print(f"{no_fit} .fit files not read: run `pip install fitdecode`, then this script again.")
     c.save(out, OUT, "Garmin", skipped)
 

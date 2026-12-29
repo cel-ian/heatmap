@@ -46,7 +46,7 @@ def main():
     data = [dict(zip(rows[1], r)) for r in rows[2:]]
 
     synced = os.path.join(HERE, "tracks-synced.json")
-    strava = (json.load(open(synced, encoding="utf-8")).get("meta") or {}) if os.path.exists(synced) else {}
+    strava = app_paths.load_json(synced, {}).get("meta") or {}
     # when you started using Strava: before that, Samsung is the only source
     starts = [v["start"][:19] for v in strava.values() if v.get("start")]
     strava_start = datetime.fromisoformat(min(starts)) if starts else datetime.max
@@ -71,17 +71,16 @@ def main():
             continue
         aid = "sh-" + d[P + "datauuid"][:8]
         pts = gps_points(folder, d)
-        hr = float(d[P + "mean_heart_rate"] or 0) or None
         alt = [float(d[P + k] or 0) for k in ("max_altitude", "min_altitude")]
         out["meta"][aid] = {"name": NAME[sport] + " · Samsung", "start": start.strftime("%Y-%m-%dT%H:%M:%S"),
                             "sport": sport, "km": round(km, 2), "moving": round(secs), "elapsed": round(secs),
-                            "elev": round(max(0, alt[0] - alt[1])), "hr": hr and round(hr, 1),
+                            "elev": round(max(0, alt[0] - alt[1])),
                             "gps": len(pts) >= 2, "race": False, "source": "samsung"}
         if len(pts) >= 2:
             out["tracks"][aid] = {"id": aid, "name": NAME[sport] + " · Samsung", "sport": b.norm_sport(sport),
                                   "date": start.strftime("%Y-%m-%dT%H:%M:%S"), "km": b.km(pts),
                                   "polyline": b.encode_polyline(b.thin(pts))}
-    json.dump(out, open(os.path.join(HERE, "samsung.json"), "w", encoding="utf-8"), ensure_ascii=False)
+    app_paths.save_json(os.path.join(HERE, "samsung.json"), out)
     m = out["meta"].values()
     print(f"Samsung: {len(m)} workouts imported ({len(out['tracks'])} with GPS), "
           f"{skipped} skipped because they are already on Strava.")

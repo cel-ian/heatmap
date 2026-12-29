@@ -317,7 +317,7 @@ def access_token(env):
 def mark_races(acts, store, token):
     """Set the 'Race' flag on Strava for your races (never on the duplicate copy the app ignores)."""
     extra = os.path.join(HERE, "manual-additions.json")
-    man = json.load(open(extra, encoding="utf-8")) if os.path.exists(extra) else {}
+    man = app_paths.load_json(extra, {})
     listed = {str(k) for k in (man.get("races") or {})}
     hidden = build_heatmap.find_duplicates(store["meta"], man.get("keep", []), man.get("hide", []))
     done, changed = store.setdefault("race_marked", []), 0
@@ -339,7 +339,7 @@ def sync():
     env = read_env()
     if not env.get("REFRESH_TOKEN"):
         log("Strava not connected (python heatmap.py setup)."); return False
-    store = json.load(open(STORE, encoding="utf-8")) if os.path.exists(STORE) else {"tracks": {}, "no_gps": []}
+    store = app_paths.load_json(STORE, {"tracks": {}, "no_gps": []})
     token = access_token(env)
     new = 0
     try:
@@ -368,7 +368,7 @@ def sync():
         meta = {str(a["id"]): {"name": a.get("name", ""), "start": a.get("start_date_local", "")[:16],
                                "sport": a.get("sport_type") or a.get("type") or "", "km": round((a.get("distance") or 0) / 1000, 2),
                                "moving": a.get("moving_time") or 0, "elapsed": a.get("elapsed_time") or 0,
-                               "elev": round(a.get("total_elevation_gain") or 0), "hr": a.get("average_heartrate"),
+                               "elev": round(a.get("total_elevation_gain") or 0),
                                "gps": bool((a.get("map") or {}).get("summary_polyline")),
                                "race": a.get("workout_type") in (1, 11)} for a in acts}
         if meta != store.get("meta"):
@@ -401,7 +401,7 @@ def sync():
     except RateLimited:
         log("Strava rate limit reached, will continue next run.")
     finally:
-        json.dump(store, open(STORE, "w", encoding="utf-8"), ensure_ascii=False)
+        app_paths.save_json(STORE, store, backup=True)
     log(f"Sync ok: {new} changes, {len(store['tracks'])} activities synced in total.")
     return True
 

@@ -4,7 +4,7 @@ Every importer writes a JSON file {"meta": {...}, "tracks": {...}} that build_he
 merges with the Strava data. Strava always wins: a workout that overlaps a Strava
 activity in time is skipped.
 """
-import functools, json, os, xml.etree.ElementTree as ET
+import functools, os, xml.etree.ElementTree as ET
 from bisect import bisect_right
 from datetime import datetime, timedelta
 
@@ -116,7 +116,7 @@ def guess_sport(pts, secs):
 def strava_spans():
     """(start, end) of every synced Strava activity, to skip workouts that are already there."""
     path = os.path.join(HERE, "tracks-synced.json")
-    meta = (json.load(open(path, encoding="utf-8")).get("meta") or {}) if os.path.exists(path) else {}
+    meta = app_paths.load_json(path, {}).get("meta") or {}
     spans = []
     for v in meta.values():
         try: t0 = datetime.fromisoformat(v["start"][:19])
@@ -141,14 +141,14 @@ def config(here):
     return _config(here, os.path.getmtime(p) if os.path.exists(p) else 0)
 
 
-def add(out, aid, name, sport, start, km, secs, pts=(), elev=0, hr=None, source="", samples=None):
+def add(out, aid, name, sport, start, km, secs, pts=(), elev=0, source="", samples=None):
     """Add one workout. start: local datetime; km: distance; secs: duration; pts: [(lat, lng), ...]."""
     gps = len(pts) >= 2
     if not b.wanted(sport, gps, config(HERE)): return     # a sport the user didn't pick: not stored
     if gps and not km: km = b.km(pts)
     out["meta"][aid] = {"name": name, "start": start.strftime("%Y-%m-%dT%H:%M:%S"), "sport": sport,
                         "km": round(km or 0, 2), "moving": round(secs or 0), "elapsed": round(secs or 0),
-                        "elev": round(elev or 0), "hr": hr and round(hr, 1), "gps": gps, "race": False,
+                        "elev": round(elev or 0), "gps": gps, "race": False,
                         "source": source}
     if gps:
         out["tracks"][aid] = {"id": aid, "name": name, "sport": b.norm_sport(sport),
@@ -161,6 +161,6 @@ def add(out, aid, name, sport, start, km, secs, pts=(), elev=0, hr=None, source=
 
 
 def save(out, filename, label, skipped):
-    json.dump(out, open(os.path.join(HERE, filename), "w", encoding="utf-8"), ensure_ascii=False)
+    app_paths.save_json(os.path.join(HERE, filename), out)
     print(f"{label}: {len(out['meta'])} workouts imported ({len(out['tracks'])} with GPS), "
           f"{skipped} skipped because they are already on Strava.")

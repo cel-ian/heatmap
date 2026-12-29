@@ -105,12 +105,19 @@ Done and live: Mac + Windows app built by CI (PR #3), step-by-step setup page, r
 Windows fixes (PR #4). Demo checked online on 2026-12-15.
 Beta `v1.0.0-beta.2` published 2026-12-15 as a pre-release with the 3 ZIPs (PR #5 + release job fix b57fddc).
 A tag with a dash (`v1.0.0-beta.N`) makes a pre-release; a plain tag (`v1.0.0`) makes the real release.
-0. (2026-12-27) Publish `v1.0.0-beta.3`: in beta.2 the downloadable app never imported exports (Strava, Garmin, Apple,
+0. (2026-12-29) Publish `v1.0.0-beta.4`. Fixed since beta.3, with tests (tests/test_loose_files.py):
+   - files in add-tracks/: the same activity from another source showed up twice; with a Strava sync they were missing from the
+     calendar, records and year in review; `5.3km.gpx` and `5.8km.gpx` overwrote each other; swims became "Other";
+   - one damaged zip inside a Garmin export stopped the whole import;
+   - a computer that stopped while saving could leave a cut-off data file, and every later update failed: files are now saved
+     in one go, and the Strava data has a second copy (`tracks-synced.json.bak`).
+   - heart rate is no longer saved (nothing used it); values saved by older versions are erased at the next update.
+   Done: `v1.0.0-beta.3` published 2026-12-28. In beta.2 the downloadable app never imported exports (Strava, Garmin, Apple,
    Samsung): importers looked next to the code, not in the data folder. Fixed, with a packaged-layout test (tests/test_packaged.py)
    and a check in `--selftest`. Also fixed: an activity name containing `</script>` broke the map.
-   Files already dropped into beta.2 are imported by beta.3 on its first update. The Mac test must use beta.3.
+   Files already dropped into beta.2 are imported on the first update. The Mac test must use the newest beta.
 1. A real test on a Mac (blocks the release): the app has never run on a real Mac (only CI).
-   Ask a friend with a Mac (message sent by the author, using beta.3 on the Releases page);
+   Ask a friend with a Mac (message sent by the author, using the newest beta on the Releases page);
    check the "Open Anyway" step, the setup page and the hourly sync.
 2. Release v1.0.0 after that test: fix what the tester found, then tag `v1.0.0` on `main`; the release workflow
    builds the 3 ZIPs and publishes them as the latest release.

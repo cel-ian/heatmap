@@ -72,7 +72,7 @@ class AppleHealth(Sandbox):
         run = next(v for v in meta.values() if v["sport"] == "Run")
         ride = next(v for v in meta.values() if v["sport"] == "Ride")
         self.assertEqual(run["start"], "2025-05-01T07:30:00")  # local time, as on the phone
-        self.assertEqual((run["km"], run["moving"], run["hr"], run["gps"]), (5.1, 1800, 150.0, True))
+        self.assertEqual((run["km"], run["moving"], run["gps"]), (5.1, 1800, True))
         self.assertEqual((ride["km"], ride["moving"], ride["gps"]), (32.19, 3600, False))   # miles and hours converted
 
     def test_skips_what_is_on_strava(self):
@@ -205,7 +205,7 @@ class StravaExport(Sandbox):
         self.assertEqual(sorted(m), ["111", "112", "113", "114", "115"])
         self.assertEqual(sorted(out["tracks"]), ["111", "112"])          # files found through the Filename column
         self.assertEqual(out["tracks"]["111"]["date"], "2025-05-01")   # a day only: the page reads it as one
-        self.assertEqual((m["111"]["km"], m["111"]["elapsed"], m["111"]["hr"], m["111"]["start"]), (3.1, 1140, 150.0, "2025-05-01T05:00:00"))   # from the GPX
+        self.assertEqual((m["111"]["km"], m["111"]["elapsed"], m["111"]["start"]), (3.1, 1140, "2025-05-01T05:00:00"))   # from the GPX
         self.assertEqual((m["112"]["name"], m["112"]["sport"]), ("Paris, by bike", "Ride"))
         self.assertEqual((m["113"]["gps"], m["113"]["km"], m["113"]["start"]), (False, 5.0, local(2025, 5, 4, 18)))   # no file: CSV time
         self.assertEqual((m["114"]["sport"], m["114"]["gps"]), ("VirtualRide", False))   # game-world coordinates: no line
@@ -306,7 +306,7 @@ class Choices(Sandbox):
         self.config(sports=["Swim"])
         pts = [(51.5, -0.1), (51.501, -0.1)]
         json.dump({"meta": {"s": {"name": "Lake swim", "start": "2025-07-01T08:00:00", "sport": "Swimming", "km": 0.11,
-                                  "moving": 180, "elapsed": 180, "elev": 0, "hr": None, "gps": True, "race": False}},
+                                  "moving": 180, "elapsed": 180, "elev": 0, "gps": True, "race": False}},
                    "tracks": {"s": {"id": "s", "name": "Lake swim", "sport": b.norm_sport("Swimming"), "date": "2025-07-01T08:00:00",
                                     "km": 0.11, "polyline": b.encode_polyline(pts)}}},
                   open(os.path.join(self.dir, "import-garmin.json"), "w"))

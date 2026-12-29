@@ -270,10 +270,11 @@ const bases = {
 let base = bases['Dark'].addTo(map);
 
 const renderer = L.canvas({ padding: 0.5 });
+const yearOf = t => (t.date || '').slice(0, 4) || 'No date';   // planned routes have no date
 const tracks = DATA.map(t => {
   const coords = decode(t.polyline);
   const date = (t.date || '').slice(0, 10);   // older imports stored the time too
-  return { ...t, date, year: date.slice(0, 4) || '????', coords, bounds: L.latLngBounds(coords) };
+  return { ...t, date, year: yearOf(t), coords, bounds: L.latLngBounds(coords) };
 });
 const group = L.layerGroup().addTo(map);
 
@@ -371,7 +372,7 @@ for (const t of tracks) {
 }
 
 const keep = t => (state.sport === 'All' || t.sport === state.sport) &&
-                 (state.year === 'All' || (t.date || '').startsWith(state.year));
+                 (state.year === 'All' || yearOf(t) === state.year);
 function filtered() { return tracks.filter(keep); }
 
 function draw() {
@@ -477,7 +478,7 @@ function renderUI() {
   for (const id of ['places', 'placesLabel']) document.getElementById(id).hidden = places.length < 2;   // only "All": nothing to pick
   const sports = ['All', ...new Set([...tracks, ...PINS].map(t => t.sport))];
   chips('sports', sports.map(s => [s, s === 'All' ? 'All' : (sportNames[s] || s)]), state.sport, k => { state.sport = k; renderUI(); draw(); });
-  const years = ['All', ...[...new Set([...tracks, ...PINS].map(t => (t.date || '????').slice(0, 4)))].sort()];
+  const years = ['All', ...[...new Set([...tracks, ...PINS].map(yearOf))].sort()];
   chips('years', years.map(y => [y, y]), state.year, k => { state.year = k; renderUI(); draw(); });
   chips('styles', [['Heat', 'Heat'], ['Lines', 'Lines']], state.style, k => { state.style = k; renderUI(); draw(); });
   chips('bases', Object.keys(bases).map(k => [k, k]), Object.keys(bases).find(k => bases[k] === base), k => {
@@ -504,7 +505,7 @@ else if (last) {   // the area around the latest activity: tracks starting withi
 }
 else if (CONFIG.start_view) map.setView(CONFIG.start_view.center, CONFIG.start_view.zoom || 11); else map.setView([20, 0], 2);
 // restore the saved filters only if they still exist
-const known = new Set([...tracks, ...PINS].flatMap(t => [t.sport, (t.date || '').slice(0, 4)]));
+const known = new Set([...tracks, ...PINS].flatMap(t => [t.sport, yearOf(t)]));
 if (saved.sport && (saved.sport === 'All' || known.has(saved.sport))) state.sport = saved.sport;
 if (saved.year && (saved.year === 'All' || known.has(saved.year))) state.year = saved.year;
 if (saved.style === 'Lines' || saved.style === 'Heat') state.style = saved.style;

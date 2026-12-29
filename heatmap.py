@@ -58,11 +58,11 @@ PRIVACY = """\
 
 
 def load_config():
-    return json.load(open(CONFIG, encoding="utf-8")) if os.path.exists(CONFIG) else {}
+    return app_paths.load_json(CONFIG, {})
 
 
 def save_config(cfg):
-    with open(CONFIG, "w", encoding="utf-8") as f: json.dump(cfg, f, ensure_ascii=False, indent=2)
+    app_paths.save_json(CONFIG, cfg, indent=2)
 
 
 def open_path(path):
@@ -194,16 +194,25 @@ def go_back(key, here=None):
     return True
 
 
+def imported(key):
+    """Is the result of this app's last import still there and readable?"""
+    name = {"strava_export": "import-strava-export.json", "garmin": "import-garmin.json",
+            "apple": "import-apple.json", "samsung": "samsung.json"}[key]
+    try: return app_paths.load_json(os.path.join(HERE, name)) is not None
+    except ValueError: return False
+
+
 def import_new_exports():
     """Run an app's importer when its folder has new files."""
     import importlib
-    state = json.load(open(STATE, encoding="utf-8")) if os.path.exists(STATE) else {}
+    try: state = app_paths.load_json(STATE, {})
+    except ValueError: state = {}                        # damaged: import everything again
     for k, src in SOURCES.items():
         if "module" not in src: continue
         folder = os.path.join(HERE, src["folder"])
         if keep_newest(k): print(f"{src['folder']}/: the newest export replaces the older one (kept in previous/{src['folder']}/).")
         fp = fingerprint(folder) if os.path.isdir(folder) else []
-        if not fp or state.get(k) == fp: continue
+        if not fp or state.get(k) == fp and imported(k): continue
         print(f"New {src['name']} export found, importing...")
         try:
             importlib.import_module(src["module"]).main()
@@ -212,11 +221,23 @@ def import_new_exports():
             print(f"  {e}")
         except Exception as e:
             print(f"  Could not import {src['name']} ({e.__class__.__name__}: {e}). The file may be incomplete.")
-    with open(STATE, "w", encoding="utf-8") as f: json.dump(state, f)
+    app_paths.save_json(STATE, state)
+
+
+def forget_heart_rate():
+    """Versions before beta.4 saved the average heart rate of each activity. Nothing used it: erase it."""
+    for path in glob.glob(os.path.join(HERE, "import-*.json")) + [os.path.join(HERE, n) for n in (
+            "samsung.json", "tracks-synced.json", "tracks-synced.json.bak")]:
+        try: data = app_paths.load_json(path, {})
+        except ValueError: continue
+        old = [m for m in (data.get("meta") or {}).values() if "hr" in m]
+        for m in old: del m["hr"]
+        if old: app_paths.save_json(path, data)
 
 
 def update():
     import strava_sync
+    forget_heart_rate()
     if strava_sync.read_env().get("REFRESH_TOKEN"):
         try: strava_sync.sync()
         except Exception as e: strava_sync.log(f"Strava sync failed: {e.__class__.__name__}: {e}")
@@ -234,9 +255,9 @@ def disconnect():
     print(PRIVACY)
     strava_sync.unschedule()
     strava_sync.disconnect()
-    data = [p for p in glob.glob(os.path.join(HERE, "*")) if os.path.basename(p) in (
+    data = [p for p in glob.glob(os.path.join(HERE, "*")) + glob.glob(os.path.join(HERE, ".import-state.json*")) if os.path.basename(p) in (
         "heatmap.html", "sync.log", "samsung.json", "manual-additions.json", "config.json", ".import-state.json")
-        or os.path.basename(p).startswith(("tracks-", "import-")) and p.endswith(".json")]
+        or os.path.basename(p).startswith(("tracks-", "import-")) and p.endswith((".json", ".bak", ".tmp"))]
     data += [os.path.join(HERE, s["folder"]) for s in SOURCES.values() if "folder" in s and os.path.isdir(os.path.join(HERE, s["folder"]))]
     if os.path.isdir(PREVIOUS): data.append(PREVIOUS)
     if not data:
