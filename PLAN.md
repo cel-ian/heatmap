@@ -121,6 +121,9 @@ A tag with a dash (`v1.0.0-beta.N`) makes a pre-release; a plain tag (`v1.0.0`) 
      code and build metadata. The Windows zip is now a normal folder (`Heatmap.exe` + `_internal`), with a launcher compiled in CI,
      an icon and version details. A new build can be flagged again (the app isn't signed): scan the published zip after each release
      and again a few hours later; report a false alarm at https://www.microsoft.com/en-us/wdsi/filesubmission.
+   - (2026-12-29, for the next version) Opening `Heatmap.exe` while Windows is still extracting gives "Windows cannot access the specified
+     device, path or file". The order of files in the ZIP doesn't help (tested: Explorer ignores it), so the README and the release page
+     say to wait. The release page had no text before; the workflow now adds the install steps.
 1. A real test on a Mac (blocks the release): the app has never run on a real Mac (only CI).
    Ask a friend with a Mac (message sent by the author, using the newest beta on the Releases page);
    check the "Open Anyway" step, the setup page and the hourly sync.
