@@ -102,8 +102,20 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}   # no checkout in this job, so tell gh which repo
+          NOTES: |
+            **Windows** (`Heatmap-windows.zip`)
+            1. Right-click the ZIP > **Extract All**. **Wait until it has finished**: it can take a few minutes, and `Heatmap.exe` can show up before the files it needs.
+            2. Put the `Heatmap` folder where you want to keep it, then open `Heatmap.exe` inside.
+
+            If Windows says it "cannot access" the file, it is most likely still extracting: wait, then try again.
+
+            **Mac**: `Heatmap-mac-arm64.zip` for Apple chips (M1 or newer), `Heatmap-mac-x64.zip` for Intel
+            1. Unzip it, drag `Heatmap.app` into Applications and open it.
+            2. macOS blocks it the first time: **System Settings > Privacy & Security > Open Anyway**.
+
+            The app isn't signed, so Windows can also ask you to confirm the first time. [All the steps and the source code](https://github.com/cel-ian/heatmap#install)
         # a tag with a dash (v1.0.0-beta.1) makes a pre-release, for testers, not shown as "Latest"
         run: |
           flags=""
           case "$GITHUB_REF_NAME" in *-*) flags="--prerelease" ;; esac
-          gh release create "$GITHUB_REF_NAME" release-assets/*.zip --verify-tag --title "$GITHUB_REF_NAME" $flags
+          gh release create "$GITHUB_REF_NAME" release-assets/*.zip --verify-tag --title "$GITHUB_REF_NAME" --notes "$NOTES" $flags
