@@ -116,6 +116,11 @@ A tag with a dash (`v1.0.0-beta.N`) makes a pre-release; a plain tag (`v1.0.0`) 
    Samsung): importers looked next to the code, not in the data folder. Fixed, with a packaged-layout test (tests/test_packaged.py)
    and a check in `--selftest`. Also fixed: an activity name containing `</script>` broke the map.
    Files already dropped into beta.2 are imported on the first update. The Mac test must use the newest beta.
+   - (2026-12-29, for beta.5) Microsoft Defender flagged beta.4's `Heatmap.exe` as `Trojan:Win32/Wacatac.B!ml` and quarantined it.
+     False alarm: its launcher code is identical to the official PyInstaller 6.22.3 one, and the other parts match beta.3 except our own
+     code and build metadata. The Windows zip is now a normal folder (`Heatmap.exe` + `_internal`), with a launcher compiled in CI,
+     an icon and version details. A new build can be flagged again (the app isn't signed): scan the published zip after each release
+     and again a few hours later; report a false alarm at https://www.microsoft.com/en-us/wdsi/filesubmission.
 1. A real test on a Mac (blocks the release): the app has never run on a real Mac (only CI).
    Ask a friend with a Mac (message sent by the author, using the newest beta on the Releases page);
    check the "Open Anyway" step, the setup page and the hourly sync.
