@@ -56,7 +56,7 @@ def read_fit(data):
                 sessions.append({"sport": str(val("sport") or ""), "start": val("start_time"),
                                  "km": (val("total_distance") or 0) / 1000, "secs": val("total_timer_time") or 0,
                                  "elapsed": val("total_elapsed_time") or val("total_timer_time") or 0,
-                                 "elev": val("total_ascent") or 0, "hr": val("avg_heart_rate"),
+                                 "elev": val("total_ascent") or 0,
                                  "virtual": any(x in str(val("sub_sport") or "").lower() for x in ("virtual", "indoor", "treadmill"))})
             elif fm.name == "activity" and val("local_timestamp") and val("timestamp"):
                 lt, ts = val("local_timestamp"), val("timestamp")    # local time - UTC = time zone offset
@@ -144,7 +144,7 @@ def main():
             n += 1
             sport = info["sport"].replace("_", " ").title().replace(" ", "")
             c.add(out, f"garmin-{info['start']:%Y%m%d%H%M%S}-{n}", info.get("name") or f"{sport} · Garmin", sport,
-                  info["start"], info["km"], info["secs"], info["pts"], info.get("elev"), info.get("hr"), "garmin",
+                  info["start"], info["km"], info["secs"], info["pts"], info.get("elev"), "garmin",
                   info.get("samples"))
             done.append((info["utc"], info["utc"] + timedelta(seconds=info["secs"] or 1)))
     # activities without a file (e.g. treadmill, manual entries): Garmin's summary list, no GPS
@@ -164,7 +164,7 @@ def main():
             n += 1
             sport = typ.replace("_", " ").title().replace(" ", "")
             c.add(out, f"garmin-{start:%Y%m%d%H%M%S}-{n}", a.get("name") or f"{sport} · Garmin", sport, start,
-                  (a.get("distance") or 0) / 100000, secs, (), (a.get("elevationGain") or 0) / 100, a.get("avgHr"), "garmin")
+                  (a.get("distance") or 0) / 100000, secs, (), (a.get("elevationGain") or 0) / 100, "garmin")
     if no_fit: print(f"{no_fit} .fit files not read: run `pip install fitdecode`, then this script again.")
     c.save(out, OUT, "Garmin", skipped)
 

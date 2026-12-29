@@ -103,11 +103,10 @@ def main():
             start = when(el.get("startDate"))
             secs = float(el.get("duration") or 0) * TO_SEC.get(el.get("durationUnit", "min"), 60)
             km = float(el.get("totalDistance") or 0) * TO_KM.get(el.get("totalDistanceUnit", "km"), 1)
-            hr, route = None, None
+            route = None
             for st in el.iter("WorkoutStatistics"):       # newer iOS versions put the totals here
                 t = st.get("type", "")
                 if "Distance" in t and not km: km = float(st.get("sum") or 0) * TO_KM.get(st.get("unit", "km"), 1)
-                if t.endswith("HeartRate") and st.get("average"): hr = float(st.get("average"))
             for fr in el.iter("FileReference"):
                 route = fr.get("path")
             if c.overlaps(start, secs, spans):
@@ -116,7 +115,7 @@ def main():
             samples = route_samples(opener, names, route) if route else []
             n += 1
             c.add(out, f"apple-{start:%Y%m%d%H%M%S}-{n}", f"{sport} · Apple Health", sport, start, km, secs,
-                  pts, hr=hr, source="apple", samples=samples)
+                  pts, source="apple", samples=samples)
             root.clear()
     c.save(out, OUT, "Apple Health", skipped)
 

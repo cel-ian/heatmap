@@ -58,7 +58,7 @@ class Diary:
         self.store = {"tracks": {}, "no_gps": [], "meta": {}, "efforts": {}}
         self.races, self.race_km, self.next_id = {}, {}, 11_000_000_000
 
-    def add(self, start, sport, name, route=None, km=None, pace=None, hr=None, race=None, elev=None, stops=1.04, fast=1.0):
+    def add(self, start, sport, name, route=None, km=None, pace=None, race=None, elev=None, stops=1.04, fast=1.0):
         """pace in s/km. route = demo_routes name, or a list of points. Without a route: no GPS (pool, gym...)."""
         self.next_id += R.randint(20_000_000, 60_000_000)
         aid = str(self.next_id)
@@ -71,7 +71,7 @@ class Diary:
         elapsed = moving if race else int(moving * stops * R.uniform(1, 1.04))
         climb = elev if elev is not None else int(km * CLIMB.get(route if isinstance(route, str) else "", 6) * R.uniform(.9, 1.1))
         self.store["meta"][aid] = {"name": name, "start": start.strftime("%Y-%m-%dT%H:%M"), "sport": sport, "km": round(km, 2),
-                                   "moving": moving, "elapsed": elapsed, "elev": climb, "hr": hr, "gps": pts is not None, "race": bool(race)}
+                                   "moving": moving, "elapsed": elapsed, "elev": climb, "gps": pts is not None, "race": bool(race)}
         if pts:
             self.store["tracks"][aid] = {"id": aid, "name": name, "date": start.strftime("%Y-%m-%d"), "sport": sport,
                                          "km": round(km, 2), "polyline": b.encode_polyline(b.thin(pts))}
@@ -120,31 +120,31 @@ def main():
         if R.random() < (0.35 if christmas(day) else 0.12): continue      # life happens
         at = lambda h, m=0: day.replace(hour=h) + timedelta(minutes=R.randint(0, 25) + m)
         if wd == 0 and not summer and R.random() < .5:
-            t = at(7); d.add(t, "Swim", R.choice(["Pool swim", auto_name("Swim", t)]), km=R.choice([1.5, 1.8, 2.0]) , pace=1350, hr=128); continue
+            t = at(7); d.add(t, "Swim", R.choice(["Pool swim", auto_name("Swim", t)]), km=R.choice([1.5, 1.8, 2.0]) , pace=1350); continue
         if wd == 0 and R.random() < .3:
-            t = at(19); d.add(t, "WeightTraining", "Gym", km=0, pace=None, hr=112); d.store["meta"][list(d.store["meta"])[-1]]["moving"] = 2700; continue
+            t = at(19); d.add(t, "WeightTraining", "Gym", km=0, pace=None); d.store["meta"][list(d.store["meta"])[-1]]["moving"] = 2700; continue
         if hurt or recovering:
             if wd in (2, 5) and R.random() < .6:
-                t = at(9); d.add(t, "Ride", "Easy spin, no running for now" if hurt else "Recovery spin", "richmond_park", pace=150, hr=118)
+                t = at(9); d.add(t, "Ride", "Easy spin, no running for now" if hurt else "Recovery spin", "richmond_park", pace=150)
             continue
         if wd == 1:     # Tuesday: easy run
             t = at(18, 30); d.add(t, "Run", R.choice(["Easy 5", auto_name("Run", t), auto_name("Run", t)]),
-                                  R.choice(["highbury_clissold", "finsbury_park"]), pace=345 * f * R.uniform(.97, 1.04), hr=R.randint(138, 148))
+                                  R.choice(["highbury_clissold", "finsbury_park"]), pace=345 * f * R.uniform(.97, 1.04))
         elif wd == 2 and R.random() < .7:   # Wednesday: lunch run from the office
-            t = at(12, 30); d.add(t, "Run", auto_name("Run", t), "hyde_park_lunch", pace=335 * f * R.uniform(.97, 1.04), hr=R.randint(140, 150))
+            t = at(12, 30); d.add(t, "Run", auto_name("Run", t), "hyde_park_lunch", pace=335 * f * R.uniform(.97, 1.04))
         elif wd == 3:   # Thursday: intervals on Highbury Fields
             reps = R.choice([5, 6, 6, 8]); t = at(18, 45)
             d.add(t, "Run", R.choice([f"Intervals {reps}x800", f"{reps} laps tempo", "Track-ish session"]),
-                  ROUTES["highbury_fields_lap"] * 5, km=reps * 0.8 + 2.5, pace=310 * f * R.uniform(.98, 1.03), hr=R.randint(155, 163), fast=.84)
+                  ROUTES["highbury_fields_lap"] * 5, km=reps * 0.8 + 2.5, pace=310 * f * R.uniform(.98, 1.03), fast=.84)
         elif wd == 5:   # Saturday: parkrun, or a ride in summer
             if summer and R.random() < .5:
                 t = at(8); r = R.choice(["richmond_park", "richmond_park", "epping_forest", "epping_forest", "box_hill"])
                 d.add(t, "Ride", R.choice(["Box Hill loop", "Surrey hills"]) if r == "box_hill" else auto_name("Ride", t), r,
-                      pace=3600 / (R.uniform(24, 27.5) / f), hr=R.randint(128, 140), stops=1.12)
+                      pace=3600 / (R.uniform(24, 27.5) / f), stops=1.12)
             else:
                 t = day.replace(hour=9, minute=0)
                 d.add(t, "Run", "parkrun", ROUTES["highbury_fields_lap"] * 4, km=5.02, pace=270 * f * R.uniform(.98, 1.03),
-                      hr=R.randint(168, 175), stops=1.0)
+                      stops=1.0)
         elif wd == 6:   # Sunday: long run, longer during the marathon block
             t = at(8, 30)
             if build:
@@ -153,43 +153,43 @@ def main():
                 route = R.choice(["thames_long", "hampstead_heath", "regents_primrose"]) if longest < 20 else None
                 pts = ROUTES[route] if route else ROUTES["thames_long"] + ROUTES["canal_victoria_park"]
                 d.add(t, "Run", R.choice(["Long run", "Sunday long run", f"LR {round(longest)}k"]), pts,
-                      km=longest if not route else None, pace=350 * f * R.uniform(.98, 1.03), hr=R.randint(142, 150), stops=1.06)
+                      km=longest if not route else None, pace=350 * f * R.uniform(.98, 1.03), stops=1.06)
             elif summer and R.random() < .15:
                 d.add(at(7), "Ride", R.choice(["Box Hill loop", "Long ride south"]), "box_hill", pace=3600 / (R.uniform(23, 26) / f),
-                      hr=R.randint(130, 138), stops=1.15)
+                      stops=1.15)
             elif R.random() < .15:
-                t = at(14); d.add(t, "Walk", auto_name("Walk", t), "hampstead_heath", pace=700, hr=98, stops=1.2)
+                t = at(14); d.add(t, "Walk", auto_name("Walk", t), "hampstead_heath", pace=700, stops=1.2)
             else:
                 d.add(t, "Run", R.choice(["Long run", "Sunday long run", auto_name("Run", t)]),
                       R.choice(["canal_victoria_park", "hampstead_heath", "regents_primrose", "thames_long"]),
-                      pace=355 * f * R.uniform(.97, 1.04), hr=R.randint(140, 150), stops=1.06)
+                      pace=355 * f * R.uniform(.97, 1.04), stops=1.06)
 
     # races: exact official distances and times, as the results page says
     for t in half:
-        sec = int(21.0975 * 283 * fitness(t, end)); d.add(t, "Run", "Hackney Half", "hackney_half", pace=sec / 21.77, hr=172, race=(sec, 21.1))
+        sec = int(21.0975 * 283 * fitness(t, end)); d.add(t, "Run", "Hackney Half", "hackney_half", pace=sec / 21.77, race=(sec, 21.1))
     for t in ten_k:
-        sec = int(10 * 266 * fitness(t, end)); d.add(t, "Run", "London 10K", "london_10k", pace=sec / 10.23, hr=176, race=(sec, 10.0))
+        sec = int(10 * 266 * fitness(t, end)); d.add(t, "Run", "London 10K", "london_10k", pace=sec / 10.23, race=(sec, 10.0))
     sec = int(42.195 * 312 * fitness(marathon, end))
-    d.add(marathon, "Run", "London Marathon", "london_marathon", pace=sec / 42.67, hr=165, race=(sec, 42.2))
+    d.add(marathon, "Run", "London Marathon", "london_marathon", pace=sec / 42.67, race=(sec, 42.2))
 
     # trips
     s = trips["mallorca"][0]
-    d.add(s.replace(hour=9), "Ride", "Sa Calobra!", "mallorca_sa_calobra", pace=3600 / 21, hr=139, stops=1.2)
-    d.add((s + timedelta(days=1)).replace(hour=10), "Ride", "Cap de Formentor", "mallorca_formentor", pace=3600 / 24, hr=131, stops=1.15)
-    d.add((s + timedelta(days=3)).replace(hour=9, minute=30), "Ride", "Formentor again, windier", "mallorca_formentor", pace=3600 / 22.5, hr=134, stops=1.1)
+    d.add(s.replace(hour=9), "Ride", "Sa Calobra!", "mallorca_sa_calobra", pace=3600 / 21, stops=1.2)
+    d.add((s + timedelta(days=1)).replace(hour=10), "Ride", "Cap de Formentor", "mallorca_formentor", pace=3600 / 24, stops=1.15)
+    d.add((s + timedelta(days=3)).replace(hour=9, minute=30), "Ride", "Formentor again, windier", "mallorca_formentor", pace=3600 / 22.5, stops=1.1)
     s = trips["lakes"][0]
-    d.add(s.replace(hour=8, minute=40), "Hike", "Helvellyn via Striding Edge", "lake_district_helvellyn", pace=1150, hr=121, stops=1.3)
-    d.add((s + timedelta(days=2)).replace(hour=10, minute=15), "Hike", "Catbells", "lake_district_catbells", pace=900, hr=114, stops=1.25)
+    d.add(s.replace(hour=8, minute=40), "Hike", "Helvellyn via Striding Edge", "lake_district_helvellyn", pace=1150, stops=1.3)
+    d.add((s + timedelta(days=2)).replace(hour=10, minute=15), "Hike", "Catbells", "lake_district_catbells", pace=900, stops=1.25)
     s = trips["nyc"][0]
     for i, h in ((1, 7), (3, 7)):
         d.add((s + timedelta(days=i)).replace(hour=h, minute=10), "Run", "Central Park loop", "new_york_central_park",
-              pace=340 * fitness(s, end), hr=146)
+              pace=340 * fitness(s, end))
     s = trips["barcelona"][0]
-    d.add((s + timedelta(days=1)).replace(hour=8), "Run", "Barceloneta beach run", "barcelona_beach", pace=338 * fitness(s, end), hr=149)
-    d.add((s + timedelta(days=2)).replace(hour=8, minute=20), "Run", "Montjuïc hills", "barcelona_montjuic", pace=360 * fitness(s, end), hr=154)
+    d.add((s + timedelta(days=1)).replace(hour=8), "Run", "Barceloneta beach run", "barcelona_beach", pace=338 * fitness(s, end))
+    d.add((s + timedelta(days=2)).replace(hour=8, minute=20), "Run", "Montjuïc hills", "barcelona_montjuic", pace=360 * fitness(s, end))
     s = trips["ski"][0]
     for i in range(1, 6):   # ski days recorded without GPS: counted in the calendar, shown as one pin on the map
-        d.add((s + timedelta(days=i)).replace(hour=9, minute=30), "AlpineSki", "Ski day", km=0, pace=None, hr=None)
+        d.add((s + timedelta(days=i)).replace(hour=9, minute=30), "AlpineSki", "Ski day", km=0, pace=None)
         d.store["meta"][list(d.store["meta"])[-1]]["moving"] = R.randint(4, 6) * 3600
 
     store = d.store

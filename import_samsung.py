@@ -71,11 +71,10 @@ def main():
             continue
         aid = "sh-" + d[P + "datauuid"][:8]
         pts = gps_points(folder, d)
-        hr = float(d[P + "mean_heart_rate"] or 0) or None
         alt = [float(d[P + k] or 0) for k in ("max_altitude", "min_altitude")]
         out["meta"][aid] = {"name": NAME[sport] + " · Samsung", "start": start.strftime("%Y-%m-%dT%H:%M:%S"),
                             "sport": sport, "km": round(km, 2), "moving": round(secs), "elapsed": round(secs),
-                            "elev": round(max(0, alt[0] - alt[1])), "hr": hr and round(hr, 1),
+                            "elev": round(max(0, alt[0] - alt[1])),
                             "gps": len(pts) >= 2, "race": False, "source": "samsung"}
         if len(pts) >= 2:
             out["tracks"][aid] = {"id": aid, "name": NAME[sport] + " · Samsung", "sport": b.norm_sport(sport),

@@ -111,6 +111,7 @@ A tag with a dash (`v1.0.0-beta.N`) makes a pre-release; a plain tag (`v1.0.0`) 
    - one damaged zip inside a Garmin export stopped the whole import;
    - a computer that stopped while saving could leave a cut-off data file, and every later update failed: files are now saved
      in one go, and the Strava data has a second copy (`tracks-synced.json.bak`).
+   - heart rate is no longer saved (nothing used it); values saved by older versions are erased at the next update.
    Done: `v1.0.0-beta.3` published 2026-12-28. In beta.2 the downloadable app never imported exports (Strava, Garmin, Apple,
    Samsung): importers looked next to the code, not in the data folder. Fixed, with a packaged-layout test (tests/test_packaged.py)
    and a check in `--selftest`. Also fixed: an activity name containing `</script>` broke the map.

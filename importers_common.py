@@ -141,14 +141,14 @@ def config(here):
     return _config(here, os.path.getmtime(p) if os.path.exists(p) else 0)
 
 
-def add(out, aid, name, sport, start, km, secs, pts=(), elev=0, hr=None, source="", samples=None):
+def add(out, aid, name, sport, start, km, secs, pts=(), elev=0, source="", samples=None):
     """Add one workout. start: local datetime; km: distance; secs: duration; pts: [(lat, lng), ...]."""
     gps = len(pts) >= 2
     if not b.wanted(sport, gps, config(HERE)): return     # a sport the user didn't pick: not stored
     if gps and not km: km = b.km(pts)
     out["meta"][aid] = {"name": name, "start": start.strftime("%Y-%m-%dT%H:%M:%S"), "sport": sport,
                         "km": round(km or 0, 2), "moving": round(secs or 0), "elapsed": round(secs or 0),
-                        "elev": round(elev or 0), "hr": hr and round(hr, 1), "gps": gps, "race": False,
+                        "elev": round(elev or 0), "gps": gps, "race": False,
                         "source": source}
     if gps:
         out["tracks"][aid] = {"id": aid, "name": name, "sport": b.norm_sport(sport),

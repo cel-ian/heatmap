@@ -368,7 +368,7 @@ def sync():
         meta = {str(a["id"]): {"name": a.get("name", ""), "start": a.get("start_date_local", "")[:16],
                                "sport": a.get("sport_type") or a.get("type") or "", "km": round((a.get("distance") or 0) / 1000, 2),
                                "moving": a.get("moving_time") or 0, "elapsed": a.get("elapsed_time") or 0,
-                               "elev": round(a.get("total_elevation_gain") or 0), "hr": a.get("average_heartrate"),
+                               "elev": round(a.get("total_elevation_gain") or 0),
                                "gps": bool((a.get("map") or {}).get("summary_polyline")),
                                "race": a.get("workout_type") in (1, 11)} for a in acts}
         if meta != store.get("meta"):

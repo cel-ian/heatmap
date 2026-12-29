@@ -14,7 +14,7 @@ CACHE = "tracks-files-cache.json"    # files already read: the hourly update doe
 VERSION = 1                          # change it when the entries below change
 
 
-def entry(pts, start=None, secs=0, sport="", km=0, elev=0, hr=None, name=None, date="", samples=None):
+def entry(pts, start=None, secs=0, sport="", km=0, elev=0, name=None, date="", samples=None):
     raw = {"9": "Run", "1": "Ride"}.get(sport or "", sport or "")     # old Strava GPX exports use numbers
     raw = "" if raw.lower() in ("other", "generic") else raw
     known = bool(raw)
@@ -22,7 +22,7 @@ def entry(pts, start=None, secs=0, sport="", km=0, elev=0, hr=None, name=None, d
     sport = sport or c.guess_sport(pts, secs)
     e = {"name": name, "start": start.strftime("%Y-%m-%dT%H:%M:%S") if start else "", "date": date or "",
          "sport": sport, "sport_known": known, "km": round(km or b.km(pts), 2), "secs": round(max(0, secs or 0)),
-         "elev": round(elev or 0), "hr": hr and round(hr, 1), "track_km": b.km(pts),
+         "elev": round(elev or 0), "track_km": b.km(pts),
          "polyline": b.encode_polyline(b.thin(pts)) if len(pts) >= 2 else ""}
     if b.calendar_sport(sport) == "Run" and samples: e["efforts"] = c.best_efforts(samples)
     return e
@@ -42,7 +42,7 @@ def read(path):
             start = x["start"]
             if start == x["utc"]:         # the file doesn't say its time zone: this computer's
                 start = x["utc"].replace(tzinfo=timezone.utc).astimezone().replace(tzinfo=None)
-            out.append(entry(x["pts"], start, x["secs"], x["sport"], x["km"], x["elev"], x["hr"], samples=x["samples"]))
+            out.append(entry(x["pts"], start, x["secs"], x["sport"], x["km"], x["elev"], samples=x["samples"]))
         return out
     data = data.strip()
     pts, when, name, sport = b.read_xml_track(data)

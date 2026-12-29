@@ -224,8 +224,20 @@ def import_new_exports():
     app_paths.save_json(STATE, state)
 
 
+def forget_heart_rate():
+    """Versions before beta.4 saved the average heart rate of each activity. Nothing used it: erase it."""
+    for path in glob.glob(os.path.join(HERE, "import-*.json")) + [os.path.join(HERE, n) for n in (
+            "samsung.json", "tracks-synced.json", "tracks-synced.json.bak")]:
+        try: data = app_paths.load_json(path, {})
+        except ValueError: continue
+        old = [m for m in (data.get("meta") or {}).values() if "hr" in m]
+        for m in old: del m["hr"]
+        if old: app_paths.save_json(path, data)
+
+
 def update():
     import strava_sync
+    forget_heart_rate()
     if strava_sync.read_env().get("REFRESH_TOKEN"):
         try: strava_sync.sync()
         except Exception as e: strava_sync.log(f"Strava sync failed: {e.__class__.__name__}: {e}")

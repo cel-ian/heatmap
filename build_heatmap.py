@@ -257,7 +257,7 @@ def add_loose_files(folder, data_dir, tracks, meta, efforts):
             if key in meta and not meta[key].get("gps"): meta[key] = dict(meta[key], gps=True)
             upgraded.add(key); continue
         m = {"name": name or key, "start": e["start"], "sport": e["sport"], "km": e["km"], "moving": e["secs"],
-             "elapsed": e["secs"], "elev": e["elev"], "hr": e["hr"], "gps": gps, "race": False, "source": "files"}
+             "elapsed": e["secs"], "elev": e["elev"], "gps": gps, "race": False, "source": "files"}
         if e["start"] and known(m, e["sport_known"]): same += 1; continue
         aid, n = key, 2
         while aid in tracks or aid in meta: aid, n = f"{key}-{n}", n + 1      # same file name in two folders
@@ -317,7 +317,7 @@ def main(data_dir=HERE, out=OUT):
     meta = store.get("meta") or {}
     if not meta:   # no sync yet: fall back to what the tracks know
         meta = {str(t["id"]): {"name": t.get("name", ""), "start": t.get("date", ""), "sport": t["sport"], "km": t.get("km", 0),
-                               "moving": 0, "elapsed": 0, "elev": 0, "hr": None, "gps": True} for t in tracks.values() if t.get("date")}
+                               "moving": 0, "elapsed": 0, "elev": 0, "gps": True} for t in tracks.values() if t.get("date")}
     # imported workouts keep their own sport and stats; Strava's win when both exist
     meta = {**meta, **(samsung.get("meta") or {})} if not store.get("meta") else {**(samsung.get("meta") or {}), **meta}
     os.makedirs(ADD, exist_ok=True)

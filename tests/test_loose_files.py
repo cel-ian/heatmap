@@ -39,7 +39,7 @@ class Base(unittest.TestCase):
     def synced(self, start=None, gps=True, sport="Run"):
         local = start or b.local_time(f"{DAY:%Y-%m-%dT%H:%M:%SZ}")
         meta = {"name": "On Strava", "start": f"{local:%Y-%m-%dT%H:%M}", "sport": sport, "km": 6.6, "moving": 2388,
-                "elapsed": 2388, "elev": 0, "hr": None, "gps": gps, "race": False}
+                "elapsed": 2388, "elev": 0, "gps": gps, "race": False}
         track = {"id": "7", "name": "On Strava", "date": meta["start"][:10], "sport": sport, "km": 6.6, "polyline": "_p~iF~ps|U_ulLnnqC"}
         self.put("tracks-synced.json", json.dumps({"tracks": {"7": track} if gps else {}, "no_gps": [] if gps else ["7"],
                                                    "all_ids": ["7"], "meta": {"7": meta}, "efforts": {}}))
@@ -118,6 +118,15 @@ class Disconnect(Base):
                 mock.patch.object(strava_sync, "disconnect"), contextlib.redirect_stdout(io.StringIO()):
             heatmap.disconnect()
         self.assertEqual(os.listdir(self.dir), [])
+
+
+class HeartRate(Base):
+    def test_values_saved_by_older_versions_are_erased(self):
+        for n in ("tracks-synced.json", "tracks-synced.json.bak", "import-apple.json", "samsung.json"):
+            self.put(n, '{"meta": {"1": {"name": "Run", "hr": 150.0}}, "tracks": {"1": {}}}')
+        with mock.patch.object(heatmap, "HERE", self.dir): heatmap.forget_heart_rate()
+        for n in os.listdir(self.dir):
+            self.assertEqual(app_paths.load_json(os.path.join(self.dir, n)), {"meta": {"1": {"name": "Run"}}, "tracks": {"1": {}}}, n)
 
 
 class DamagedFiles(Base):

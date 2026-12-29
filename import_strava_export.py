@@ -96,7 +96,7 @@ def columns(header, rows):
         return (idx[-1] if last else idx[0]) if idx else default
     col = {"id": find("activity id", 0), "date": find("activity date", 1), "name": find("activity name", 2),
            "type": find("activity type", 3), "elapsed": find("elapsed time", 5, last=True),
-           "km": find("distance", None, last=True), "elev": find("elevation gain", None), "hr": find("average heart rate", None)}
+           "km": find("distance", None, last=True), "elev": find("elevation gain", None)}
     col["meters"] = h.count("distance") > 1           # the second "Distance" column is in meters, the first in km
     if col["km"] is None: col["km"] = 6               # unknown language: Strava's usual place, in km
     files = [i for i in range(len(header)) if sum(1 for r in rows[:50] if i < len(r) and r[i].startswith("activities/")) > 0]
@@ -113,7 +113,7 @@ def read_file(name, data):
         if info and info["start"] == info["utc"]:   # the file doesn't say its time zone: this computer's
             info["start"] = info["utc"].replace(tzinfo=timezone.utc).astimezone().replace(tzinfo=None)
         return info and {"pts": info["pts"], "start": info["start"], "sport": info["sport"], "secs": info["secs"],
-                         "km": info["km"], "elev": info.get("elev"), "hr": info.get("hr"), "samples": info.get("samples")}
+                         "km": info["km"], "elev": info.get("elev"), "samples": info.get("samples")}
     raw = raw.strip()
     pts, _, _, sport = c.b.read_xml_track(raw)
     times = re.findall(rb"<(?:\w+:)?(?:time|Time|Id)>(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:?\d\d)?)", raw)
@@ -169,7 +169,7 @@ def import_one(rows, files, out, synced, alive, last, fitdecode, skipped, no_fit
         pts = [] if "virtual" in sport.lower() else (info or {}).get("pts") or []
         c.add(out, aid, get(r, "name").strip() or sport, sport or (info or {}).get("sport") or "Workout", start,
               km or (info or {}).get("km"), secs, pts, number(get(r, "elev")) or (info or {}).get("elev"),
-              number(get(r, "hr")) or (info or {}).get("hr"), "strava-export", (info or {}).get("samples"))
+              "strava-export", (info or {}).get("samples"))
 
 
 
