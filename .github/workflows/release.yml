@@ -81,7 +81,7 @@ jobs:
           $p = Start-Process $folder\Heatmap\Heatmap.exe -ArgumentList @('--selftest', '--selftest-result', $result) -Wait -PassThru
           Get-Content $result
           exit $p.ExitCode
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.artifact }}
           path: ${{ matrix.artifact }}.zip
